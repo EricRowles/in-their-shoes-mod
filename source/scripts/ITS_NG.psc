@@ -60,12 +60,13 @@ Int Function ValidateImpersonateTarget(Actor a_target) Global Native
 ; Impersonate and Revert refuse while it is true.
 Bool Function IsPlayerTransformed() Global Native
 
-; Puts the player in the furniture (chair, bed, crafting station...) the donor was using when Impersonate parked it.
-; Call after moving the player to the donor's spot. Whether the player is now getting into it.
-Bool Function TakeDonorFurniture() Global Native
+; The player takes over what the donor was doing when Impersonate parked it. Call after moving the player to the
+; donor's spot. Returns 0 = nothing, 1 = the player is getting into the donor's furniture (chair, bed, crafting
+; station...), 2 = the player plays the donor's idle (sweeping, drinking...).
+Int Function TakeOverDonorActivity() Global Native
 
-; Whether the player is sitting or lying in furniture, past the enter animation
-Bool Function IsPlayerSettledInFurniture() Global Native
+; Whether the player has walked up to the furniture it is getting into (it may still be sitting down)
+Bool Function HasPlayerReachedFurniture() Global Native
 
 ; Whether the player is impersonating. The plugin owns this answer; ITS_QuestScript keeps its aliases in line with it.
 Bool Function IsImpersonating() Global Native

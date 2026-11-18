@@ -50,6 +50,7 @@ namespace InTheirShoes {
 
         void InstallHooks();
         void OnUserInput();
+        void StopPlayerIdleOnMove();
         void CheckIdleAI();
         void StartIdleAI();
         void SyncDonorPackagesToPlayer();

@@ -33,14 +33,22 @@ namespace InTheirShoes {
         // Makes a_actor leave its furniture at once, freeing it. Returns the furniture if a_actor was sitting or
         // lying in it, or getting in (not getting up, and not riding, which uses the sitting state too).
         RE::ObjectRefHandle LeaveFurniture(RE::Actor* a_actor) {
-            const auto* state = a_actor->AsActorState();
-            if (!state || state->GetSitSleepState() == RE::SIT_SLEEP_STATE::kNormal || a_actor->IsOnMount()) {
-                return {};
-            }
-            const auto sitSleep = state->GetSitSleepState();
+            if (!IsInFurniture(a_actor)) return {};
+            const auto sitSleep = a_actor->AsActorState()->GetSitSleepState();
             const auto furniture = a_actor->GetOccupiedFurniture();
             a_actor->StopInteractingQuick(true);
             return IsSittingOrSleeping(sitSleep) ? furniture : RE::ObjectRefHandle{};
+        }
+
+        // The idle a_actor is playing outside furniture (sweeping, drinking, an idle marker's animation), or null.
+        // lastIdlePlayed stays set after the idle ends, so it only counts while the animation drives the actor.
+        RE::TESIdleForm* GetPlayingIdle(RE::Actor* a_actor) {
+            auto* process = a_actor->GetActorRuntimeData().currentProcess;
+            auto* idle = process && process->middleHigh ? process->middleHigh->lastIdlePlayed : nullptr;
+            const bool playing = IsPlayingIdle(a_actor);
+            SKSE::log::info("Donor {:08X} idle: last played {:08X} ('{}'), animation-driven {}", a_actor->GetFormID(),
+                idle ? idle->GetFormID() : 0, idle ? idle->animEventName.c_str() : "", playing);
+            return playing ? idle : nullptr;
         }
     }
 
@@ -180,8 +188,10 @@ namespace InTheirShoes {
         InventoryManager::CopyDonorSpells(a_donor, player);
         InventoryManager::TransferAllItems(a_donor, player, _donorQuestItems);
 
-        // Freed for the player, who takes it in TakeDonorFurniture once it is at the donor's spot
+        // What the donor was doing, for the player to take over in TakeOverDonorActivity once it is at the donor's
+        // spot. The furniture is freed for it.
         _donorFurniture = LeaveFurniture(a_donor);
+        _donorIdle = _donorFurniture ? nullptr : GetPlayingIdle(a_donor);
         if (auto marker = _storageMarker.get()) {
             a_donor->MoveTo(marker.get());
         }
@@ -190,27 +200,43 @@ namespace InTheirShoes {
         return true;
     }
 
-    bool ImpersonationManager::TakeDonorFurniture() {
+    ImpersonationManager::DonorActivity ImpersonationManager::TakeOverDonorActivity() {
         const auto furniture = std::exchange(_donorFurniture, {}).get();
+        auto* idle = std::exchange(_donorIdle, nullptr);
         auto* player = RE::PlayerCharacter::GetSingleton();
-        if (!furniture || !player || !IsActive()) return false;
+        auto* process = player ? player->GetActorRuntimeData().currentProcess : nullptr;
+        if (!process || !IsActive()) return DonorActivity::kNone;
 
-        // How TESFurniture::Activate (AE 17420) seats the player: it gives the player a created package that uses
-        // the furniture, as an NPC's would. Activate first sends beds to the sleep menu and crafting stations to
-        // theirs; calling this directly skips those, so the player gets into any furniture the donor used. Fails if
-        // the furniture has no free marker or the player is already getting into furniture.
-        using UseFurniture_t = bool(RE::PlayerCharacter*, RE::TESObjectREFR*);
-        static REL::Relocation<UseFurniture_t> useFurniture{ REL::RelocationID(39411, 40486) };
-        const bool entering = useFurniture(player, furniture.get());
-        SKSE::log::info("Player {} the donor's furniture {:08X}", entering ? "is getting into" : "couldn't get into",
-            furniture->GetFormID());
-        return entering;
+        if (furniture) {
+            // How TESFurniture::Activate (AE 17420) seats the player: it gives the player a created package that
+            // uses the furniture, as an NPC's would. Activate first sends beds to the sleep menu and crafting
+            // stations to theirs; calling this directly skips the sleep menu (a crafting station still opens its
+            // menu once the player is in). Fails if the furniture has no free marker or the player is already
+            // getting into furniture.
+            using UseFurniture_t = bool(RE::PlayerCharacter*, RE::TESObjectREFR*);
+            static REL::Relocation<UseFurniture_t> useFurniture{ REL::RelocationID(39411, 40486) };
+            const bool entering = useFurniture(player, furniture.get());
+            SKSE::log::info("Player {} the donor's furniture {:08X}", entering ? "is getting into" : "couldn't get into",
+                furniture->GetFormID());
+            return entering ? DonorActivity::kFurniture : DonorActivity::kNone;
+        }
+        if (idle) {
+            // The idle brings its props (a broom, a tankard) through its animation. Moving ends it
+            // (IdleAIManager::StopPlayerIdleOnMove).
+            const bool playing = process->PlayIdle(player, idle, nullptr);
+            SKSE::log::info("Player {} the donor's idle {:08X}", playing ? "plays" : "couldn't play", idle->GetFormID());
+            return playing ? DonorActivity::kIdle : DonorActivity::kNone;
+        }
+        return DonorActivity::kNone;
     }
 
-    bool ImpersonationManager::IsPlayerSettledInFurniture() {
+    bool ImpersonationManager::HasPlayerReachedFurniture() {
+        // Past walking up to it (kWantToSit/kWantToSleep): getting in, or in
+        using enum RE::SIT_SLEEP_STATE;
         const auto* state = GetPlayer() ? GetPlayer()->AsActorState() : nullptr;
-        const auto sitSleep = state ? state->GetSitSleepState() : RE::SIT_SLEEP_STATE::kNormal;
-        return sitSleep == RE::SIT_SLEEP_STATE::kIsSitting || sitSleep == RE::SIT_SLEEP_STATE::kIsSleeping;
+        const auto sitSleep = state ? state->GetSitSleepState() : kNormal;
+        return sitSleep == kWaitingForSitAnim || sitSleep == kIsSitting || sitSleep == kWaitingForSleepAnim ||
+               sitSleep == kIsSleeping;
     }
 
     bool ImpersonationManager::Revert() {
@@ -445,6 +471,7 @@ namespace InTheirShoes {
         Session::GetSingleton().SetOrigPlayerVoiceType(nullptr);
         _donorQuestItems.clear();
         _donorFurniture = {};
+        _donorIdle = nullptr;
         _leashQueued = false;
         _puppetRefresh = PuppetRefresh::kNone;
     }

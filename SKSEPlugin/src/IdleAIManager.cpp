@@ -101,11 +101,22 @@ namespace InTheirShoes {
             return customData->templateParent ? GetForceGreetTopic(customData->templateParent) : nullptr;
         }
 
-        // Sitting, sleeping, or using a crafting station, or getting in or out of one (not riding, which uses the
-        // sitting state too)
-        bool IsInFurniture(RE::PlayerCharacter* a_player) {
-            const auto* state = a_player->AsActorState();
-            return state && state->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal && !a_player->IsOnMount();
+        // A move key or the left stick
+        bool IsMovementInput(const RE::InputEvent* a_event) {
+            const auto* userEvents = RE::UserEvents::GetSingleton();
+            if (!userEvents) return false;
+            if (a_event->GetEventType() == RE::INPUT_EVENT_TYPE::kButton) {
+                const auto* button = static_cast<const RE::ButtonEvent*>(a_event);
+                const auto& name = button->QUserEvent();
+                return (button->IsDown() || button->IsHeld()) &&
+                       (name == userEvents->forward || name == userEvents->back || name == userEvents->strafeLeft ||
+                        name == userEvents->strafeRight);
+            }
+            if (a_event->GetEventType() == RE::INPUT_EVENT_TYPE::kThumbstick) {
+                const auto* stick = static_cast<const RE::ThumbstickEvent*>(a_event);
+                return stick->IsLeft() && (std::abs(stick->xValue) > 0.25f || std::abs(stick->yValue) > 0.25f);
+            }
+            return false;
         }
 
         // Whether this ForceGreet procedure is the impersonating player's
@@ -322,6 +333,9 @@ namespace InTheirShoes {
         }
 
         for (auto* event = *a_event; event; event = event->next) {
+            if (IsMovementInput(event)) {
+                StopPlayerIdleOnMove();
+            }
             bool isUserAction = false;
             if (event->GetEventType() == RE::INPUT_EVENT_TYPE::kButton) {
                 const auto* button = static_cast<const RE::ButtonEvent*>(event);
@@ -338,6 +352,16 @@ namespace InTheirShoes {
         }
 
         return RE::BSEventNotifyControl::kContinue;
+    }
+
+    void IdleAIManager::StopPlayerIdleOnMove() {
+        // A looping idle (one the player took over from the donor, or one idle AI started, like sweeping) ignores
+        // movement, so moving ends it as getting up ends furniture (#48). It plays its exit, putting props away.
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* process = player ? player->GetActorRuntimeData().currentProcess : nullptr;
+        if (!process || !Session::GetSingleton().IsActive() || player->IsInCombat() || !IsPlayingIdle(player)) return;
+        process->StopCurrentIdle(player, false);
+        SKSE::log::info("Movement input: stopped the player's idle");
     }
 
     void IdleAIManager::OnUserInput() {

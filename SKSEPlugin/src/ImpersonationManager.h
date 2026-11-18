@@ -38,11 +38,13 @@ namespace InTheirShoes {
         // Starts impersonating a_donor, or switches to it if already impersonating someone else.
         // Moves the donor to the storage marker; the caller positions the puppet beforehand.
         bool Impersonate(RE::Actor* a_donor, RE::Actor* a_puppet);
-        // Puts the player in the furniture (chair, bed, crafting station...) the donor was using when Impersonate
-        // parked it (#48). The caller moves the player to the donor's spot first. Whether the player is getting in.
-        bool TakeDonorFurniture();
-        // Whether the player is sitting or lying in furniture, past the enter animation
-        static bool IsPlayerSettledInFurniture();
+        // The player takes over what the donor was doing when Impersonate parked it (#48): it gets into the donor's
+        // furniture (chair, bed, crafting station...), or plays the donor's idle. The caller moves the player to the
+        // donor's spot first. Values match ITS_NG.TakeOverDonorActivity.
+        enum class DonorActivity : std::int32_t { kNone = 0, kFurniture = 1, kIdle = 2 };
+        DonorActivity TakeOverDonorActivity();
+        // Whether the player has walked up to the furniture it is getting into (it may still be sitting down)
+        static bool HasPlayerReachedFurniture();
 
         // Ends impersonation: the donor gets the player's current items/spells/stats, and the
         // player gets their baseline back. The caller moves the actors afterwards.
@@ -106,8 +108,10 @@ namespace InTheirShoes {
         std::optional<Baseline> _baseline;
         std::optional<FaceSnapshot> _donorFace;
         std::unordered_set<RE::FormID> _donorQuestItems;
-        // Furniture the donor left for the player during Impersonate, until TakeDonorFurniture
+        // What the donor was doing when Impersonate parked it, until TakeOverDonorActivity: the furniture it left
+        // for the player, or the idle it was playing
         RE::ObjectRefHandle _donorFurniture;
+        RE::TESIdleForm* _donorIdle{ nullptr };
     };
 
 }

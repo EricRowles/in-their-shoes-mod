@@ -115,6 +115,22 @@ namespace InTheirShoes {
         a_last = a_now;
     }
 
+    // Sitting, sleeping, using a crafting station, or getting in or out of one (not riding, which uses the sitting
+    // state too)
+    inline bool IsInFurniture(const RE::Actor* a_actor) {
+        const auto* state = a_actor ? a_actor->AsActorState() : nullptr;
+        return state && state->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal && !a_actor->IsOnMount();
+    }
+
+    // Whether a_actor is playing an idle (sweeping, drinking, leaning...) outside furniture. Idles hand movement to
+    // the animation (bAnimationDriven); furniture and mounts do too, so they're excluded.
+    inline bool IsPlayingIdle(const RE::Actor* a_actor) {
+        static const RE::BSFixedString animationDriven{ "bAnimationDriven" };
+        bool driven = false;
+        return a_actor && !IsInFurniture(a_actor) && !a_actor->IsOnMount() &&
+               a_actor->GetGraphVariableBool(animationDriven, driven) && driven;
+    }
+
     // Real time, which keeps running while the game is paused
     inline float SecondsSince(std::chrono::steady_clock::time_point a_time) {
         return std::chrono::duration<float>(std::chrono::steady_clock::now() - a_time).count();
