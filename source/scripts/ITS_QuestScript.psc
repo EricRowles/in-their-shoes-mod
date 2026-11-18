@@ -159,10 +159,10 @@ Function DoImpersonate(Actor a_donor)
 		PlayerRef.StopCombat()
 		SyncWithPlugin()
 		a_donor.EvaluatePackage()	; the OriginalDonor alias's hold-position package keeps it at the storage marker
-		; The player takes over the donor's chair, bed, workstation or idle. The screen stays black while it walks
-		; up to the furniture.
+		; The player takes over the donor's chair, bed, workstation or idle. The screen stays black until it's in
+		; the furniture.
 		If ITS_NG.TakeOverDonorActivity() == 1
-			WaitUntilFurnitureReached(3.0)
+			WaitUntilSettledInFurniture(5.0)
 		EndIf
 		Debug.Notification("Control Swapped")
 	Else
@@ -179,9 +179,9 @@ Function DoImpersonate(Actor a_donor)
 	FadeFromBlack()
 EndFunction
 
-Function WaitUntilFurnitureReached(Float a_timeout)
+Function WaitUntilSettledInFurniture(Float a_timeout)
 	Float waited = 0.0
-	While !ITS_NG.HasPlayerReachedFurniture() && waited < a_timeout
+	While !ITS_NG.IsPlayerSettledInFurniture() && waited < a_timeout
 		Utility.Wait(0.1)
 		waited += 0.1
 	EndWhile

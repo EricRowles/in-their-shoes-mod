@@ -201,8 +201,8 @@ namespace InTheirShoes::Papyrus {
             return std::to_underlying(ImpersonationManager::GetSingleton().TakeOverDonorActivity());
         }
 
-        bool HasPlayerReachedFurniture(RE::StaticFunctionTag*) {
-            return ImpersonationManager::HasPlayerReachedFurniture();
+        bool IsPlayerSettledInFurniture(RE::StaticFunctionTag*) {
+            return ImpersonationManager::IsPlayerSettledInFurniture();
         }
 
         using VM = RE::BSScript::IVirtualMachine;
@@ -287,7 +287,7 @@ namespace InTheirShoes::Papyrus {
         a_vm->RegisterFunction("ValidateImpersonateTarget", className, ValidateImpersonateTarget);
         a_vm->RegisterFunction("IsPlayerTransformed", className, IsPlayerTransformed);
         a_vm->RegisterFunction("TakeOverDonorActivity", className, TakeOverDonorActivity);
-        a_vm->RegisterFunction("HasPlayerReachedFurniture", className, HasPlayerReachedFurniture);
+        a_vm->RegisterFunction("IsPlayerSettledInFurniture", className, IsPlayerSettledInFurniture);
         a_vm->RegisterFunction("GetPluginVersion", className, GetPluginVersion);
         a_vm->RegisterFunction("IsImpersonating", className, IsImpersonating);
         a_vm->RegisterFunction("GetDonor", className, GetDonor);

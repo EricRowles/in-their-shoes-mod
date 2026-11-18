@@ -42,7 +42,49 @@ namespace InTheirShoes {
 
         // The idle a_actor is playing outside furniture (sweeping, drinking, an idle marker's animation), or null.
         // lastIdlePlayed stays set after the idle ends, so it only counts while the animation drives the actor.
+        // TEMPORARY (#48): what the donor's process and 3D hold while it sweeps or carries drinks, which
+        // lastIdlePlayed doesn't show. Remove once the idle takeover reads the right state.
+        void LogIdleDiagnostics(RE::Actor* a_actor) {
+            auto* process = a_actor->GetActorRuntimeData().currentProcess;
+            const auto* high = process ? process->high : nullptr;
+            const auto* middleHigh = process ? process->middleHigh : nullptr;
+            const auto* processIdle = high ? high->currentProcessIdle : nullptr;
+            const auto* furnitureIdle = middleHigh ? middleHigh->furnitureIdle : nullptr;
+            const auto* package = a_actor->GetCurrentPackage();
+            SKSE::log::info("#48 donor {:08X}: processIdle {:08X} ('{}'), furnitureIdle {:08X} ('{}'), subgraph {:X}, "
+                            "marker {}, package {:08X} (procedure {})",
+                a_actor->GetFormID(), processIdle ? processIdle->GetFormID() : 0,
+                processIdle ? processIdle->animEventName.c_str() : "", furnitureIdle ? furnitureIdle->GetFormID() : 0,
+                furnitureIdle ? furnitureIdle->animEventName.c_str() : "",
+                middleHigh ? middleHigh->currentFurnitureSubgraphID : 0, middleHigh ? middleHigh->currentFurnitureMarkerID : 0,
+                package ? package->GetFormID() : 0, package ? static_cast<int>(package->procedureType.underlying()) : -1);
+
+            // Props hang under the skeleton's AnimObject* nodes
+            auto* root = a_actor->Get3D();
+            std::function<void(RE::NiAVObject*)> visit = [&](RE::NiAVObject* a_object) {
+                if (!a_object) return;
+                const std::string_view name = a_object->name.c_str() ? a_object->name.c_str() : "";
+                auto* node = a_object->AsNode();
+                if (name.starts_with("AnimObject") && node) {
+                    for (auto& child : node->GetChildren()) {
+                        if (child) SKSE::log::info("#48 donor prop under {}: '{}'", name, child->name.c_str());
+                    }
+                }
+                if (node) {
+                    for (auto& child : node->GetChildren()) visit(child.get());
+                }
+            };
+            visit(root);
+
+            for (const char* variable : { "bAnimationDriven", "bIsSynced", "bInFurniture", "IsInIdle" }) {
+                bool value = false;
+                const bool found = a_actor->GetGraphVariableBool(variable, value);
+                SKSE::log::info("#48 donor graph {} = {}{}", variable, value, found ? "" : " (not found)");
+            }
+        }
+
         RE::TESIdleForm* GetPlayingIdle(RE::Actor* a_actor) {
+            LogIdleDiagnostics(a_actor);
             auto* process = a_actor->GetActorRuntimeData().currentProcess;
             auto* idle = process && process->middleHigh ? process->middleHigh->lastIdlePlayed : nullptr;
             const bool playing = IsPlayingIdle(a_actor);
@@ -230,13 +272,11 @@ namespace InTheirShoes {
         return DonorActivity::kNone;
     }
 
-    bool ImpersonationManager::HasPlayerReachedFurniture() {
-        // Past walking up to it (kWantToSit/kWantToSleep): getting in, or in
+    bool ImpersonationManager::IsPlayerSettledInFurniture() {
         using enum RE::SIT_SLEEP_STATE;
         const auto* state = GetPlayer() ? GetPlayer()->AsActorState() : nullptr;
         const auto sitSleep = state ? state->GetSitSleepState() : kNormal;
-        return sitSleep == kWaitingForSitAnim || sitSleep == kIsSitting || sitSleep == kWaitingForSleepAnim ||
-               sitSleep == kIsSleeping;
+        return sitSleep == kIsSitting || sitSleep == kIsSleeping;
     }
 
     bool ImpersonationManager::Revert() {

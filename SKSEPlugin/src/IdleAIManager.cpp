@@ -356,12 +356,13 @@ namespace InTheirShoes {
 
     void IdleAIManager::StopPlayerIdleOnMove() {
         // A looping idle (one the player took over from the donor, or one idle AI started, like sweeping) ignores
-        // movement, so moving ends it as getting up ends furniture (#48). It plays its exit, putting props away.
+        // movement, so moving ends it as getting up ends furniture (#48). AIProcess::StopCurrentIdle didn't end
+        // sweeping; forcing the graph's default state does, as drawing a weapon did.
+        static const RE::BSFixedString forceDefaultState{ "IdleForceDefaultState" };
         auto* player = RE::PlayerCharacter::GetSingleton();
-        auto* process = player ? player->GetActorRuntimeData().currentProcess : nullptr;
-        if (!process || !Session::GetSingleton().IsActive() || player->IsInCombat() || !IsPlayingIdle(player)) return;
-        process->StopCurrentIdle(player, false);
-        SKSE::log::info("Movement input: stopped the player's idle");
+        if (!player || !Session::GetSingleton().IsActive() || player->IsInCombat() || !IsPlayingIdle(player)) return;
+        player->NotifyAnimationGraph(forceDefaultState);
+        SKSE::log::info("Movement input: ended the player's idle");
     }
 
     void IdleAIManager::OnUserInput() {

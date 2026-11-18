@@ -65,8 +65,8 @@ Bool Function IsPlayerTransformed() Global Native
 ; station...), 2 = the player plays the donor's idle (sweeping, drinking...).
 Int Function TakeOverDonorActivity() Global Native
 
-; Whether the player has walked up to the furniture it is getting into (it may still be sitting down)
-Bool Function HasPlayerReachedFurniture() Global Native
+; Whether the player is sitting or lying in furniture, past the enter animation
+Bool Function IsPlayerSettledInFurniture() Global Native
 
 ; Whether the player is impersonating. The plugin owns this answer; ITS_QuestScript keeps its aliases in line with it.
 Bool Function IsImpersonating() Global Native

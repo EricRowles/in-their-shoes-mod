@@ -43,8 +43,8 @@ namespace InTheirShoes {
         // donor's spot first. Values match ITS_NG.TakeOverDonorActivity.
         enum class DonorActivity : std::int32_t { kNone = 0, kFurniture = 1, kIdle = 2 };
         DonorActivity TakeOverDonorActivity();
-        // Whether the player has walked up to the furniture it is getting into (it may still be sitting down)
-        static bool HasPlayerReachedFurniture();
+        // Whether the player is sitting or lying in furniture, past the enter animation
+        static bool IsPlayerSettledInFurniture();
 
         // Ends impersonation: the donor gets the player's current items/spells/stats, and the
         // player gets their baseline back. The caller moves the actors afterwards.
