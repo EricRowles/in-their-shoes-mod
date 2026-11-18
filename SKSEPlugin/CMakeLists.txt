@@ -45,6 +45,8 @@ add_library(${PROJECT_NAME} SHARED
     src/FactionManager.cpp
     src/IdleAIManager.h
     src/IdleAIManager.cpp
+    src/DonorActivity.h
+    src/DonorActivity.cpp
     src/PackageUtil.h
     src/PackageRetarget.h
     src/PackageRetarget.cpp

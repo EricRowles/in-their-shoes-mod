@@ -163,8 +163,6 @@ Function DoImpersonate(Actor a_donor)
 		; the furniture.
 		If ITS_NG.TakeOverDonorActivity() == 1
 			WaitUntilSettledInFurniture(5.0)
-			; Seated, the player carries on with the donor's package too (eating at a table)
-			ITS_NG.ContinueDonorPackage()
 		EndIf
 		Debug.Notification("Control Swapped")
 	Else

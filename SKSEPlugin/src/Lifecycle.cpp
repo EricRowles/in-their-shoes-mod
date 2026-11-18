@@ -5,6 +5,7 @@
 #include "ConditionHooks.h"
 #include "CrimeManager.h"
 #include "DialogueManager.h"
+#include "DonorActivity.h"
 #include "FaceManager.h"
 #include "FactionManager.h"
 #include "Forms.h"
@@ -30,7 +31,10 @@ namespace InTheirShoes::Lifecycle {
         s_loaded = true;
 
         Forms::Resolve();
+        // Only the first allocation counts, so it covers every call hook (14 bytes each)
+        SKSE::AllocTrampoline(14 * (DialogueManager::kTrampolineCalls + DonorActivity::kTrampolineCalls));
         DialogueManager::GetSingleton().Initialize();
+        DonorActivity::Install();
         AliasSwapManager::GetSingleton().Initialize();
         ActorHooks::Install();
         ConditionHooks::Install();
@@ -59,6 +63,7 @@ namespace InTheirShoes::Lifecycle {
         IdleAIManager::GetSingleton().Clear();
         DialogueManager::GetSingleton().Clear();
         IdleChatter::GetSingleton().Clear();
+        DonorActivity::Clear();
         PackageRetarget::GetSingleton().RestoreAll();
         // A save without settings (from an older version) gets the MCM's once it pushes them
         Settings::GetSingleton().Reset();

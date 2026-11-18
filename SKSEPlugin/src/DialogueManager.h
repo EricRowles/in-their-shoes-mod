@@ -21,6 +21,11 @@ namespace InTheirShoes {
         public Singleton<DialogueManager>,
         public RE::BSTEventSink<RE::MenuOpenCloseEvent> {
     public:
+        // 1.6.1170 has three start-speech calls outside UpdateInDialogue; more would mean the search went wrong
+        static constexpr std::size_t kMaxStartSpeechCalls = 6;
+        // Trampoline space Initialize needs, in calls: the talking idle call and the start-speech calls
+        static constexpr std::size_t kTrampolineCalls = 1 + kMaxStartSpeechCalls;
+
         void Initialize();
         void Update();
         void Clear();

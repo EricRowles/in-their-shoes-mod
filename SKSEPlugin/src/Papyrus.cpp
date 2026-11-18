@@ -4,6 +4,7 @@
 #include "AliasSwapManager.h"
 #include "FactionManager.h"
 #include "DialogueManager.h"
+#include "DonorActivity.h"
 #include "GameUtil.h"
 #include "ImpersonationManager.h"
 #include "Session.h"
@@ -17,7 +18,11 @@ namespace InTheirShoes::Papyrus {
 
     namespace {
         bool Impersonate(RE::StaticFunctionTag*, RE::Actor* a_donor, RE::Actor* a_puppet) {
-            return ImpersonationManager::GetSingleton().Impersonate(a_donor, a_puppet);
+            // While the donor still runs its package, for TakeOverDonorActivity
+            DonorActivity::Capture(a_donor);
+            if (ImpersonationManager::GetSingleton().Impersonate(a_donor, a_puppet)) return true;
+            DonorActivity::Clear();
+            return false;
         }
 
         bool Revert(RE::StaticFunctionTag*) {
@@ -198,13 +203,17 @@ namespace InTheirShoes::Papyrus {
         }
 
         // The player takes over what the donor was doing (#48): its furniture, or else its package, through idle AI
+        // The player takes over what the donor was doing (#48). A donor's sandbox activity resumes through idle AI on
+        // the same marker or seat, so a seated eater keeps eating: starting the package after the engine seated the
+        // player made it stand up. Otherwise the player takes the donor's furniture, or else runs its package.
         std::int32_t TakeOverDonorActivity(RE::StaticFunctionTag*) {
+            auto& idleAI = IdleAIManager::GetSingleton();
+            if (const auto resume = DonorActivity::Arm(); resume != DonorActivity::Resume::kNone) {
+                if (idleAI.StartNow()) return resume == DonorActivity::Resume::kFurniture ? 1 : 2;
+                DonorActivity::Clear();
+            }
             if (ImpersonationManager::GetSingleton().TakeDonorFurniture()) return 1;
-            return IdleAIManager::GetSingleton().StartNow() ? 2 : 0;
-        }
-
-        bool ContinueDonorPackage(RE::StaticFunctionTag*) {
-            return IdleAIManager::GetSingleton().StartNow();
+            return idleAI.StartNow() ? 2 : 0;
         }
 
         bool IsPlayerSettledInFurniture(RE::StaticFunctionTag*) {
@@ -294,7 +303,6 @@ namespace InTheirShoes::Papyrus {
         a_vm->RegisterFunction("IsPlayerTransformed", className, IsPlayerTransformed);
         a_vm->RegisterFunction("TakeOverDonorActivity", className, TakeOverDonorActivity);
         a_vm->RegisterFunction("IsPlayerSettledInFurniture", className, IsPlayerSettledInFurniture);
-        a_vm->RegisterFunction("ContinueDonorPackage", className, ContinueDonorPackage);
         a_vm->RegisterFunction("GetPluginVersion", className, GetPluginVersion);
         a_vm->RegisterFunction("IsImpersonating", className, IsImpersonating);
         a_vm->RegisterFunction("GetDonor", className, GetDonor);

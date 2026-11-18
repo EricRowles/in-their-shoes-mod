@@ -20,8 +20,6 @@ namespace InTheirShoes {
 
     // The puppet stays the engine's speaker this long after self-dialogue's menu closes (see EndSelfDialogue)
     constexpr float kPuppetSpeakerClearSeconds = 1.0f;
-    // 1.6.1170 has three start-speech calls outside UpdateInDialogue; more would mean the search went wrong
-    constexpr std::size_t kMaxStartSpeechCalls = 6;
 
     namespace {
         void QueueSubtitle(RE::Actor* a_speaker, const RE::DialogueResponse* a_response) {
@@ -134,8 +132,7 @@ namespace InTheirShoes {
 
         SKSE::log::info("Hooked Character (0x41, 0x4C) and PlayerCharacter (0x4C, 0x107, 0x108) dialogue vfuncs");
 
-        // Allocated once (later calls are ignored): the talking idle call and the start-speech calls
-        SKSE::AllocTrampoline(14 * (1 + kMaxStartSpeechCalls));
+        // Trampoline space is allocated in Lifecycle::OnDataLoaded (kTrampolineCalls)
         if (auto call = FindTalkingIdleCall()) {
             _origTalkingIdle = SKSE::GetTrampoline().write_call<5>(call, &Hook_TalkingIdle);
             SKSE::log::info("Hooked the speaker's talking idle call");

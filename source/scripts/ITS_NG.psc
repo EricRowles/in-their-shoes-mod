@@ -62,13 +62,9 @@ Bool Function IsPlayerTransformed() Global Native
 
 ; The player takes over what the donor was doing when Impersonate parked it. Call after moving the player to the
 ; donor's spot. Returns 0 = nothing, 1 = the player is getting into the donor's furniture (chair, bed, crafting
-; station...), 2 = idle AI started at once, so the player carries on with the donor's package (sweeping, carrying
-; drinks...).
+; station...; wait for IsPlayerSettledInFurniture), 2 = idle AI started at once, so the player carries on with the
+; donor's package (sweeping on the same marker, carrying drinks...).
 Int Function TakeOverDonorActivity() Global Native
-
-; Starts idle AI now rather than after the idle timeout, so the player carries on with the donor's package. Whether
-; idle AI is running.
-Bool Function ContinueDonorPackage() Global Native
 
 ; Whether the player is sitting or lying in furniture, past the enter animation
 Bool Function IsPlayerSettledInFurniture() Global Native
