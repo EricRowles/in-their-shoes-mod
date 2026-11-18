@@ -131,6 +131,20 @@ namespace InTheirShoes {
                a_actor->GetGraphVariableBool(animationDriven, driven) && driven;
     }
 
+    // The reference a_actor's running package is acting on (for a sandbox, the marker or furniture it is using)
+    inline RE::TESObjectREFR* GetPackageTarget(const RE::Actor* a_actor) {
+        auto* process = a_actor ? a_actor->GetActorRuntimeData().currentProcess : nullptr;
+        return process ? process->currentPackage.target.get().get() : nullptr;
+    }
+
+    // "XXXXXXXX (base XXXXXXXX)" for logging a reference, or "none"
+    inline std::string DescribeRef(const RE::TESObjectREFR* a_ref) {
+        if (!a_ref) return "none";
+        const auto* base = a_ref->GetBaseObject();
+        return fmt::format("{:08X} (base {:08X}, type {})", a_ref->GetFormID(), base ? base->GetFormID() : 0,
+            base ? RE::FormTypeToString(base->GetFormType()) : "?"sv);
+    }
+
     // Real time, which keeps running while the game is paused
     inline float SecondsSince(std::chrono::steady_clock::time_point a_time) {
         return std::chrono::duration<float>(std::chrono::steady_clock::now() - a_time).count();

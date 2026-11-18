@@ -203,6 +203,10 @@ namespace InTheirShoes::Papyrus {
             return IdleAIManager::GetSingleton().StartNow() ? 2 : 0;
         }
 
+        bool ContinueDonorPackage(RE::StaticFunctionTag*) {
+            return IdleAIManager::GetSingleton().StartNow();
+        }
+
         bool IsPlayerSettledInFurniture(RE::StaticFunctionTag*) {
             return ImpersonationManager::IsPlayerSettledInFurniture();
         }
@@ -290,6 +294,7 @@ namespace InTheirShoes::Papyrus {
         a_vm->RegisterFunction("IsPlayerTransformed", className, IsPlayerTransformed);
         a_vm->RegisterFunction("TakeOverDonorActivity", className, TakeOverDonorActivity);
         a_vm->RegisterFunction("IsPlayerSettledInFurniture", className, IsPlayerSettledInFurniture);
+        a_vm->RegisterFunction("ContinueDonorPackage", className, ContinueDonorPackage);
         a_vm->RegisterFunction("GetPluginVersion", className, GetPluginVersion);
         a_vm->RegisterFunction("IsImpersonating", className, IsImpersonating);
         a_vm->RegisterFunction("GetDonor", className, GetDonor);

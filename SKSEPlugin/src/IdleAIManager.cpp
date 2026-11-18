@@ -256,13 +256,22 @@ namespace InTheirShoes {
         if (SecondsSince(_aiStartTime) < 1.0f) return;
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* pkg = player ? player->GetCurrentPackage() : nullptr;
-        if (_runningPackageLogged && pkg == _loggedPackage) return;
+        auto* target = GetPackageTarget(player);
+        if (_runningPackageLogged && pkg == _loggedPackage) {
+            // A sandbox moving on to another marker or piece of furniture
+            if (pkg && target != _loggedTarget) {
+                _loggedTarget = target;
+                SKSE::log::info("Player's package {:08X} now acts on {}", pkg->GetFormID(), DescribeRef(target));
+            }
+            return;
+        }
         _runningPackageLogged = true;
         _loggedPackage = pkg;
+        _loggedTarget = target;
         _forceGreetTriggered = false;
         _forceGreetProcedureActive = false;
         if (pkg) {
-            SKSE::log::info("Player is running package {:08X}", pkg->GetFormID());
+            SKSE::log::info("Player is running package {:08X} on {}", pkg->GetFormID(), DescribeRef(target));
         } else {
             SKSE::log::info("Player has no current package");
         }

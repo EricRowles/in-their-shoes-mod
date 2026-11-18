@@ -104,6 +104,7 @@ namespace InTheirShoes {
         RE::FormID _greetedScene{ 0 };
         PlayerBusy _blockedBy{ PlayerBusy::kNo };
         RE::TESPackage* _loggedPackage{ nullptr };
+        RE::TESObjectREFR* _loggedTarget{ nullptr };  // Compared only, never dereferenced
         bool _runningPackageLogged{ false };
         bool _evaluatedAfterEngage{ false };
         std::chrono::steady_clock::time_point _aiStartTime{};

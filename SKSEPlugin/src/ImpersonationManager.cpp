@@ -177,6 +177,10 @@ namespace InTheirShoes {
         InventoryManager::CopyDonorSpells(a_donor, player);
         InventoryManager::TransferAllItems(a_donor, player, _donorQuestItems);
 
+        if (const auto* package = a_donor->GetCurrentPackage()) {
+            SKSE::log::info("Donor is running package {:08X} on {}", package->GetFormID(),
+                DescribeRef(GetPackageTarget(a_donor)));
+        }
         // Freed for the player, who takes it in TakeDonorFurniture once it is at the donor's spot
         _donorFurniture = LeaveFurniture(a_donor);
         if (auto marker = _storageMarker.get()) {

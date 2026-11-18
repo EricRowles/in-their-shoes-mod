@@ -66,6 +66,10 @@ Bool Function IsPlayerTransformed() Global Native
 ; drinks...).
 Int Function TakeOverDonorActivity() Global Native
 
+; Starts idle AI now rather than after the idle timeout, so the player carries on with the donor's package. Whether
+; idle AI is running.
+Bool Function ContinueDonorPackage() Global Native
+
 ; Whether the player is sitting or lying in furniture, past the enter animation
 Bool Function IsPlayerSettledInFurniture() Global Native
 
