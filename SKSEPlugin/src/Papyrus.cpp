@@ -197,6 +197,14 @@ namespace InTheirShoes::Papyrus {
             return ImpersonationManager::IsPlayerTransformed();
         }
 
+        bool TakeDonorFurniture(RE::StaticFunctionTag*) {
+            return ImpersonationManager::GetSingleton().TakeDonorFurniture();
+        }
+
+        bool IsPlayerSettledInFurniture(RE::StaticFunctionTag*) {
+            return ImpersonationManager::IsPlayerSettledInFurniture();
+        }
+
         using VM = RE::BSScript::IVirtualMachine;
 
         // --- Trigger events ---
@@ -278,6 +286,8 @@ namespace InTheirShoes::Papyrus {
         a_vm->RegisterFunction("SetPuppetFollowsPlayer", className, SetPuppetFollowsPlayer);
         a_vm->RegisterFunction("ValidateImpersonateTarget", className, ValidateImpersonateTarget);
         a_vm->RegisterFunction("IsPlayerTransformed", className, IsPlayerTransformed);
+        a_vm->RegisterFunction("TakeDonorFurniture", className, TakeDonorFurniture);
+        a_vm->RegisterFunction("IsPlayerSettledInFurniture", className, IsPlayerSettledInFurniture);
         a_vm->RegisterFunction("GetPluginVersion", className, GetPluginVersion);
         a_vm->RegisterFunction("IsImpersonating", className, IsImpersonating);
         a_vm->RegisterFunction("GetDonor", className, GetDonor);
