@@ -360,7 +360,11 @@ namespace InTheirShoes {
         // sweeping; forcing the graph's default state does, as drawing a weapon did.
         static const RE::BSFixedString forceDefaultState{ "IdleForceDefaultState" };
         auto* player = RE::PlayerCharacter::GetSingleton();
-        if (!player || !Session::GetSingleton().IsActive() || player->IsInCombat() || !IsPlayingIdle(player)) return;
+        if (!player || !Session::GetSingleton().IsActive() || player->IsInCombat() || SecondsSince(_lastIdleStopTime) < 1.0f ||
+            !IsPlayingIdle(player)) {
+            return;
+        }
+        _lastIdleStopTime = std::chrono::steady_clock::now();
         player->NotifyAnimationGraph(forceDefaultState);
         SKSE::log::info("Movement input: ended the player's idle");
     }
@@ -435,7 +439,16 @@ namespace InTheirShoes {
         SyncDonorPackagesToPlayer();
         player->AllowBleedoutDialogue(true);
         ApplyIdlePackage();
-        SKSE::log::info("Player idle timeout reached - engaging autonomous AI.");
+        SKSE::log::info("Engaging autonomous AI.");
+    }
+
+    bool IdleAIManager::StartNow() {
+        // The donor's current package is the activity (an idle marker's sweeping, a mod's drink carrying), and its
+        // props come with its animations; the donor's idle form isn't recorded, so it can't be played alone
+        if (!_aiActive) {
+            StartIdleAI();
+        }
+        return _aiActive;
     }
 
     void IdleAIManager::StopIdleAI() {

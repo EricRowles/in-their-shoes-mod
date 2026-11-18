@@ -23,6 +23,9 @@ namespace InTheirShoes {
         RE::BSEventNotifyControl ProcessEvent(RE::InputEvent* const* a_event, RE::BSTEventSource<RE::InputEvent*>* a_eventSource) override;
 
         void StopIdleAI();
+        // Engages idle AI now rather than after the idle timeout, so the player carries on with the donor's package
+        // (sweeping, carrying drinks) when impersonation starts (#48). Whether idle AI is running.
+        bool StartNow();
         void OnImpersonationChanged(bool a_active);
         // A ForceGreet package that opened the conversation has greeted: its procedure now reports done
         void OnSelfDialogueEnded();
@@ -106,6 +109,8 @@ namespace InTheirShoes {
         std::chrono::steady_clock::time_point _aiStartTime{};
         std::chrono::steady_clock::time_point _lastPackageSyncTime{ std::chrono::steady_clock::now() };
         std::chrono::steady_clock::time_point _lastInputTime{ std::chrono::steady_clock::now() };
+        // When movement last ended the player's idle; held keys repeat, and the graph stays animation-driven a moment
+        std::chrono::steady_clock::time_point _lastIdleStopTime{};
         bool _savedUserRunning{ true };
 
         // A scene phase: the scene's form ID and its phase index

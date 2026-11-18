@@ -197,8 +197,10 @@ namespace InTheirShoes::Papyrus {
             return ImpersonationManager::IsPlayerTransformed();
         }
 
+        // The player takes over what the donor was doing (#48): its furniture, or else its package, through idle AI
         std::int32_t TakeOverDonorActivity(RE::StaticFunctionTag*) {
-            return std::to_underlying(ImpersonationManager::GetSingleton().TakeOverDonorActivity());
+            if (ImpersonationManager::GetSingleton().TakeDonorFurniture()) return 1;
+            return IdleAIManager::GetSingleton().StartNow() ? 2 : 0;
         }
 
         bool IsPlayerSettledInFurniture(RE::StaticFunctionTag*) {
