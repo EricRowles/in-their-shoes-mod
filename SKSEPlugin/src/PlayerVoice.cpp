@@ -21,6 +21,8 @@ namespace InTheirShoes {
     // A self-dialogue line that starts before the Dialogue Menu is open (the greeting) waits this long
     // for it: the engine won't voice the player's line until the menu is up
     constexpr float kMenuWaitSeconds = 1.0f;
+    // The engine is asked to voice a line for this long before it is shown unvoiced (see StartVoiceLate)
+    constexpr float kEngineVoiceSeconds = 0.5f;
     // A voiced line is done this long after its sound's duration has played
     constexpr float kSoundTailSeconds = 0.25f;
     // A stand-in's own voice plays at this volume: the engine times the line by it, and nobody hears it
@@ -263,12 +265,17 @@ namespace InTheirShoes {
 
         // PlayerCharacter's own UpdateInDialogue doesn't run lines; the Character version does, and voices the line
         // itself (with lip sync). Asked from the frame: voices started from the Dialogue Menu's job threads never
-        // played (#3), and asked in the call that starts the line, even on the main thread, it rarely voiced it.
-        DialogueManager::EngineUpdateInDialogue(player, line.pendingVoice, false);
+        // played (#3). A voice file that isn't loaded yet (idle chatter's: the engine has already run a scene or
+        // stand-in line) only starts loading on the first ask, so the engine is asked each frame until it plays.
+        // Not again once a sound is active: asking would start the line over.
         if (!IsSoundActive(player)) {
-            SKSE::log::warn("Engine didn't voice the player line ('{}'); it is shown unvoiced", line.pendingVoice->voice.c_str());
-            line.pendingVoice = nullptr;
-            return;
+            if (GameClock::SecondsSince(line.start) >= kEngineVoiceSeconds) {
+                SKSE::log::warn("Engine didn't voice the player line ('{}'); it is shown unvoiced", line.pendingVoice->voice.c_str());
+                line.pendingVoice = nullptr;
+                return;
+            }
+            DialogueManager::EngineUpdateInDialogue(player, line.pendingVoice, false);
+            if (!IsSoundActive(player)) return;
         }
 
         AttachSoundsToHead(player);
