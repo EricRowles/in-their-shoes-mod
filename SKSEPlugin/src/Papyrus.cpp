@@ -15,13 +15,7 @@ namespace InTheirShoes::Papyrus {
     namespace {
         // Impersonate and Revert return "" on success, otherwise why they failed (shown to the player)
         RE::BSFixedString Impersonate(RE::StaticFunctionTag*, RE::Actor* a_donor, RE::Actor* a_puppet) {
-            // While the donor still runs its package, for TakeOverDonorActivity
-            DonorActivity::Capture(a_donor);
-            const auto failure = ImpersonationManager::GetSingleton()->Impersonate(a_donor, a_puppet);
-            if (!failure.empty()) {
-                DonorActivity::Clear();
-            }
-            return failure;
+            return ImpersonationManager::GetSingleton()->Impersonate(a_donor, a_puppet);
         }
 
         RE::BSFixedString Revert(RE::StaticFunctionTag*) {

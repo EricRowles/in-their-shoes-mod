@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <span>
 #include <string>
 
 namespace InTheirShoes {
@@ -162,6 +163,33 @@ namespace InTheirShoes {
             }
             return name;
         }
+
+        using UserEvent = RE::BSFixedString RE::UserEvents::*;
+        constexpr std::array<UserEvent, 4> kMoveEvents = {
+            &RE::UserEvents::forward, &RE::UserEvents::back, &RE::UserEvents::strafeLeft, &RE::UserEvents::strafeRight,
+        };
+
+        // Whether a_event, in gameplay, presses one of a_events or moves the left stick (Move; the right stick, like
+        // the mouse, only moves the camera)
+        bool IsGameplayInput(const RE::InputEvent* a_event, std::span<const UserEvent> a_events) {
+            auto* userEvents = RE::UserEvents::GetSingleton();
+            if (!userEvents || !InGameplayContext()) return false;
+
+            switch (a_event->GetEventType()) {
+                case RE::INPUT_EVENT_TYPE::kButton: {
+                    const auto* button = static_cast<const RE::ButtonEvent*>(a_event);
+                    if (!button->IsPressed()) return false;
+                    const auto name = UserEventName(button);
+                    return std::ranges::any_of(a_events, [&](auto a_member) { return name == userEvents->*a_member; });
+                }
+                case RE::INPUT_EVENT_TYPE::kThumbstick: {
+                    const auto* stick = static_cast<const RE::ThumbstickEvent*>(a_event);
+                    return stick->IsLeft() && (std::abs(stick->xValue) > 0.25f || std::abs(stick->yValue) > 0.25f);
+                }
+                default:
+                    return false;
+            }
+        }
     }
 
     void IdleAIManager::Initialize() {
@@ -249,7 +277,6 @@ namespace InTheirShoes {
         if (!settings.IsIdleAIEnabled() || !Session::GetSingleton()->IsActive()) {
             Disengage(player, StopReason::kInactive);
             _idleSeconds = 0.0f;
-            _startNowUntil.reset();
             ReleaseGreetedPackage();
             return;
         }
@@ -422,16 +449,9 @@ namespace InTheirShoes {
         if (!IsRunning() || GameClock::SecondsSince(_aiStartTime) < 1.0f) return;
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* pkg = player ? player->GetCurrentPackage() : nullptr;
+        // The target changes too when a sandbox moves on to another marker or piece of furniture
         auto* target = GetPackageTarget(player);
-        if (!_loggedPackage.Changed(pkg)) {
-            // A sandbox moving on to another marker or piece of furniture
-            if (pkg && _loggedTarget.Changed(target)) {
-                SKSE::log::info("Player's package {:08X} now acts on {}", pkg->GetFormID(), DescribeRef(target));
-            }
-            return;
-        }
-        _loggedTarget.Reset();
-        _loggedTarget.Changed(target);
+        if (!_loggedPackage.Changed({ pkg, target })) return;
         if (pkg) {
             SKSE::log::info("Player is running package {:08X} on {}", pkg->GetFormID(), DescribeRef(target));
         } else {
@@ -499,31 +519,13 @@ namespace InTheirShoes {
         // a weapon, activating, jumping, sneaking, shouting. Menu keys, hotkeys, the camera, Run/Sprint and keys
         // with no gameplay event (Alt, Tab) don't, so the player can manage equipment while idle AI walks.
         // Toggle Always Run switches its speed instead (#49).
-        static constexpr std::array kActionEvents = {
+        static constexpr std::array<UserEvent, 12> kActionEvents = {
             &RE::UserEvents::forward, &RE::UserEvents::back, &RE::UserEvents::strafeLeft, &RE::UserEvents::strafeRight,
             &RE::UserEvents::autoMove, &RE::UserEvents::activate, &RE::UserEvents::leftAttack,
             &RE::UserEvents::rightAttack, &RE::UserEvents::readyWeapon, &RE::UserEvents::jump, &RE::UserEvents::sneak,
             &RE::UserEvents::shout,
         };
-
-        auto* userEvents = RE::UserEvents::GetSingleton();
-        if (!userEvents || !InGameplayContext()) return false;
-
-        switch (a_event->GetEventType()) {
-            case RE::INPUT_EVENT_TYPE::kButton: {
-                const auto* button = static_cast<const RE::ButtonEvent*>(a_event);
-                if (!button->IsPressed()) return false;
-                const auto name = UserEventName(button);
-                return std::ranges::any_of(kActionEvents, [&](auto a_member) { return name == userEvents->*a_member; });
-            }
-            case RE::INPUT_EVENT_TYPE::kThumbstick: {
-                // The left stick moves (Move); the right stick, like the mouse, only moves the camera
-                const auto* stick = static_cast<const RE::ThumbstickEvent*>(a_event);
-                return stick->IsLeft() && (std::abs(stick->xValue) > 0.25f || std::abs(stick->yValue) > 0.25f);
-            }
-            default:
-                return false;
-        }
+        return IsGameplayInput(a_event, kActionEvents);
     }
 
     bool IdleAIManager::IsToggleRunInput(const RE::InputEvent* a_event) {
@@ -534,24 +536,7 @@ namespace InTheirShoes {
     }
 
     bool IdleAIManager::IsMovementInput(const RE::InputEvent* a_event) {
-        auto* userEvents = RE::UserEvents::GetSingleton();
-        if (!userEvents || !InGameplayContext()) return false;
-
-        switch (a_event->GetEventType()) {
-            case RE::INPUT_EVENT_TYPE::kButton: {
-                const auto* button = static_cast<const RE::ButtonEvent*>(a_event);
-                if (!button->IsPressed()) return false;
-                const auto name = UserEventName(button);
-                return name == userEvents->forward || name == userEvents->back || name == userEvents->strafeLeft ||
-                       name == userEvents->strafeRight;
-            }
-            case RE::INPUT_EVENT_TYPE::kThumbstick: {
-                const auto* stick = static_cast<const RE::ThumbstickEvent*>(a_event);
-                return stick->IsLeft() && (std::abs(stick->xValue) > 0.25f || std::abs(stick->yValue) > 0.25f);
-            }
-            default:
-                return false;
-        }
+        return IsGameplayInput(a_event, kMoveEvents);
     }
 
     void IdleAIManager::EndPlayerIdleOnMove(RE::PlayerCharacter* a_player) {
@@ -675,7 +660,6 @@ namespace InTheirShoes {
         _idleSeconds = 0.0f;
         _scenePackagesRunning = false;
         _loggedPackage.Reset();
-        _loggedTarget.Reset();
         _startNowUntil.reset();
         _lastIdleStopTime.reset();
         ClearPlayerPackages();

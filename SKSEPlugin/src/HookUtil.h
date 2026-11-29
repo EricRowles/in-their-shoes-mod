@@ -7,11 +7,9 @@
 
 namespace InTheirShoes::HookUtil {
 
-    // The plugin's trampoline (allocated by SKSE::Init in main.cpp): enough for this many HookFunctionStart calls,
-    // and this many call sites rewritten with write_call<5> (14 bytes each: DonorActivity's sandbox activity calls)
-    inline constexpr std::size_t kMaxHooks = 4;
-    inline constexpr std::size_t kMaxCallHooks = 3;
-    inline constexpr std::size_t kTrampolineSize = 64 * kMaxHooks + 14 * kMaxCallHooks;
+    // The plugin's trampoline (allocated by SKSE::Init in main.cpp): enough for this many HookFunctionStart calls
+    inline constexpr std::size_t kMaxHooks = 5;
+    inline constexpr std::size_t kTrampolineSize = 64 * kMaxHooks;
 
     namespace detail {
         // Runs a function's first instructions, then jumps to the rest of it

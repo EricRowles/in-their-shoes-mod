@@ -2,6 +2,7 @@
 #include "ImpersonationManager.h"
 #include "ActorHooks.h"
 #include "AliasSwapManager.h"
+#include "DonorActivity.h"
 #include "FaceManager.h"
 #include "Forms.h"
 #include "GameUtil.h"
@@ -167,11 +168,9 @@ namespace InTheirShoes {
         InventoryManager::CopyDonorSpells(a_donor, player);
         InventoryManager::TransferAllItems(a_donor, player, _donorQuestItems);
 
-        if (const auto* package = a_donor->GetCurrentPackage()) {
-            SKSE::log::info("Donor is running package {:08X} on {}", package->GetFormID(),
-                DescribeRef(GetPackageTarget(a_donor)));
-        }
-        // Freed for the player, who takes it in TakeDonorFurniture once it is at the donor's spot
+        // What the donor was doing, for the player to take over (TakeOverDonorActivity): its sandbox activity, read
+        // while it still runs its package, and its furniture, freed for the player once it is at the donor's spot
+        DonorActivity::Capture(a_donor);
         _donorFurniture = LeaveFurniture(a_donor);
         if (auto marker = _storageMarker.get()) {
             a_donor->MoveTo(marker.get());

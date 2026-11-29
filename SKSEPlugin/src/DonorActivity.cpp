@@ -18,7 +18,7 @@ namespace InTheirShoes::DonorActivity {
         // +0x3C and the target at +0x80. A package started on the player picks afresh, so a sweeper walked off to
         // another marker and a seated eater stood up (#48); replaying the donor's choice resumes it.
         using SetActivity_t = void(void*, RE::IProcedureTreeItem::ExecStateContext*, std::int32_t, RE::ObjectRefHandle*);
-        REL::Relocation<SetActivity_t> _origSetActivity;
+        SetActivity_t* g_original{ nullptr };
         constexpr std::uintptr_t kTypeOffset = 0x3C;
         constexpr std::uintptr_t kTargetOffset = 0x80;
         // An armed activity is only replayed if the package picks within this long (game time) of being armed
@@ -61,7 +61,7 @@ namespace InTheirShoes::DonorActivity {
                 }
             }
 
-            _origSetActivity(a_state, a_ctx, a_type, a_target);
+            g_original(a_state, a_ctx, a_type, a_target);
 
             if (actor && !isPlayer && package && a_state) {
                 const auto* raw = static_cast<const std::uint8_t*>(a_state);
@@ -77,28 +77,10 @@ namespace InTheirShoes::DonorActivity {
     }
 
     void Install() {
-        // Every call to the setter: the chooser's two and the sandbox's sit-to-eat switch, whose result is recorded
-        const auto setActivity = REL::Relocation<std::uintptr_t>(REL::RelocationID(28264, 29003)).address();
-        const auto text = REL::Module::get().segment(REL::Segment::textx);
-        const auto* code = reinterpret_cast<const std::uint8_t*>(text.address());
-        std::vector<std::uintptr_t> calls;
-        for (std::size_t i = 0; i + 5 <= text.size(); ++i) {
-            if (code[i] != 0xE8) continue;
-            std::int32_t rel;
-            std::memcpy(&rel, code + i + 1, sizeof(rel));
-            if (text.address() + i + 5 + rel == setActivity) {
-                calls.push_back(text.address() + i);
-            }
-        }
-        if (calls.empty() || calls.size() > HookUtil::kMaxCallHooks) {
-            SKSE::log::warn("Sandbox activity hook skipped: {} calls found; the player won't resume the donor's sandbox activity",
-                calls.size());
-            return;
-        }
-        for (auto at : calls) {
-            _origSetActivity = SKSE::GetTrampoline().write_call<5>(at, &SetActivity);
-        }
-        SKSE::log::info("Hooked {} sandbox activity calls", calls.size());
+        // Every caller goes through it: the chooser's two calls and the sandbox's sit-to-eat switch
+        constexpr std::uint8_t kPrologue[] = { 0x40, 0x55, 0x56, 0x57, 0x41, 0x56, 0x41, 0x57 };  // push rbp, rsi, rdi, r14, r15
+        g_original = HookUtil::HookFunctionStart(REL::Relocation<std::uintptr_t>{ RELOCATION_ID(28264, 29003) }.address(),
+            kPrologue, &SetActivity, "sandbox activity setter"sv);
     }
 
     void Capture(RE::Actor* a_donor) {
@@ -107,6 +89,7 @@ namespace InTheirShoes::DonorActivity {
         s_captured.reset();
         s_armed.reset();
         if (!package) return;
+        SKSE::log::info("Donor is running package {:08X} on {}", package->GetFormID(), DescribeRef(GetPackageTarget(a_donor)));
         auto it = s_recorded.find(a_donor->GetFormID());
         // Only an activity of the package the donor is running now; an older package's is stale
         if (it != s_recorded.end() && it->second.package == package->GetFormID()) {

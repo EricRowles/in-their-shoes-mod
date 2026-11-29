@@ -140,8 +140,8 @@ namespace InTheirShoes {
         // The ForceGreet package whose arrival opened the current self-dialogue
         RE::FormID _greetingPackage{ 0 };
         RE::FormID _greetedScene{ 0 };
-        LogOnChange<RE::TESPackage*> _loggedPackage;
-        LogOnChange<RE::TESObjectREFR*> _loggedTarget;  // Compared only, never dereferenced
+        // The running package and what it acts on (compared only, never dereferenced)
+        LogOnChange<std::pair<RE::TESPackage*, RE::TESObjectREFR*>> _loggedPackage;
         GameClock::TimePoint _aiStartTime{};
         GameClock::TimePoint _lastPackageSyncTime{};
         // StartNow asked for idle AI to engage before this time, without waiting out the idle timeout
