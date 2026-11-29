@@ -5,9 +5,6 @@
 #include "Session.h"
 
 #include <algorithm>
-#include <RE/B/BGSRefAlias.h>
-#include <RE/E/ExtraAliasInstanceArray.h>
-#include <RE/T/TESQuest.h>
 
 namespace InTheirShoes {
 
@@ -49,12 +46,11 @@ namespace InTheirShoes {
         }
 
         RE::TESObjectREFR* GetAliasReference(RE::TESQuest* a_quest, std::uint32_t a_aliasID) {
-            for (auto* alias : a_quest->aliases) {
-                if (alias && alias->aliasID == a_aliasID) {
-                    return alias->QType() == "Ref"sv ? static_cast<RE::BGSRefAlias*>(alias)->GetReference() : nullptr;
-                }
-            }
-            return nullptr;
+            return a_quest->GetAliasedRef(a_aliasID).get().get();
+        }
+
+        std::uint64_t AliasKey(RE::FormID a_questFormID, std::uint32_t a_aliasID) {
+            return static_cast<std::uint64_t>(a_questFormID) << 32 | a_aliasID;
         }
     }
 
@@ -65,6 +61,7 @@ namespace InTheirShoes {
                 a_donor->GetFormID(), quest->GetFormID(), aid);
             _swappedAliases.push_back({ quest->GetFormID(), aid, MoveAlias(quest, aid, a_donor, a_player) });
         }
+        PublishKeys();
     }
 
     void AliasSwapManager::RestoreSwappedAliases(RE::Actor* a_donor) {
@@ -90,6 +87,7 @@ namespace InTheirShoes {
         }
         // The aliases gave their factions back
         _swappedAliases.clear();
+        PublishKeys();
     }
 
     void AliasSwapManager::AdoptPuppetAliases(RE::Actor* a_puppet, RE::Actor* a_player) {
@@ -109,7 +107,7 @@ namespace InTheirShoes {
 
     void AliasSwapManager::SwapNewDonorAliases() {
         // Aliases are only swapped at session start; this catches donor aliases filled by quests started later.
-        auto& session = Session::GetSingleton();
+        auto& session = *Session::GetSingleton();
         auto* donor = session.GetDonor();
         auto* player = Session::GetPlayer();
         if (!session.IsActive() || !donor || !player) return;
@@ -134,6 +132,16 @@ namespace InTheirShoes {
         } else {
             _swappedAliases.push_back({ a_quest->GetFormID(), a_aliasID, std::move(factions) });
         }
+        PublishKeys();
+    }
+
+    void AliasSwapManager::PublishKeys() {
+        std::unordered_set<std::uint64_t> keys;
+        for (const auto& entry : _swappedAliases) {
+            keys.insert(AliasKey(entry.questFormID, entry.aliasID));
+        }
+        std::scoped_lock guard(_keysLock);
+        _keys = std::move(keys);
     }
 
     void AliasSwapManager::Initialize() {
@@ -145,8 +153,8 @@ namespace InTheirShoes {
     RE::BSEventNotifyControl AliasSwapManager::ProcessEvent(const RE::TESQuestStartStopEvent* a_event,
         RE::BSTEventSource<RE::TESQuestStartStopEvent>* /*a_eventSource*/) {
         // Deferred to the main thread, where _swappedAliases is used, and until the quest has filled its aliases
-        if (a_event && a_event->started && Session::GetSingleton().IsActive()) {
-            SKSE::GetTaskInterface()->AddTask([] { AliasSwapManager::GetSingleton().SwapNewDonorAliases(); });
+        if (a_event && a_event->started && Session::GetSingleton()->IsActive()) {
+            SKSE::GetTaskInterface()->AddTask([] { AliasSwapManager::GetSingleton()->SwapNewDonorAliases(); });
         }
         return RE::BSEventNotifyControl::kContinue;
     }
@@ -163,27 +171,28 @@ namespace InTheirShoes {
         });
         if (released.empty()) return;
         _swappedAliases.erase(released.begin(), released.end());
+        PublishKeys();
     }
 
     bool AliasSwapManager::IsSwappedAlias(RE::FormID a_questFormID, std::uint32_t a_aliasID) const {
-        for (const auto& entry : _swappedAliases) {
-            if (entry.questFormID == a_questFormID && entry.aliasID == a_aliasID) return true;
-        }
-        return false;
+        std::scoped_lock guard(_keysLock);
+        return _keys.contains(AliasKey(a_questFormID, a_aliasID));
     }
 
     void AliasSwapManager::Clear() {
         _swappedAliases.clear();
+        PublishKeys();
     }
 
     bool AliasSwapManager::IsAliasFaction(const RE::TESFaction* a_faction) const {
         return std::ranges::any_of(_swappedAliases, [&](const SwappedAlias& a_entry) {
-            return std::ranges::find(a_entry.factions, a_faction, &FactionRank::first) != a_entry.factions.end();
+            return std::ranges::contains(a_entry.factions, a_faction, &FactionRank::first);
         });
     }
 
     void AliasSwapManager::SetSwappedAliases(std::vector<SwappedAlias> a_aliases) {
         _swappedAliases = std::move(a_aliases);
+        PublishKeys();
     }
 
 }

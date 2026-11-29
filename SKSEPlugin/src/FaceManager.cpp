@@ -2,27 +2,12 @@
 #include "FaceManager.h"
 #include "Forms.h"
 #include "ActorHooks.h"
-#include "Session.h"
 
 #include <algorithm>
-#include "RE/B/BSFaceGenNiNode.h"
-#include "RE/B/BSVisit.h"
-#include "RE/B/BSGeometry.h"
-#include "RE/B/BSLightingShaderProperty.h"
-#include "RE/B/BSLightingShaderMaterialBase.h"
-#include "RE/B/BSLightingShaderMaterialHairTint.h"
-#include "RE/B/BSLightingShaderMaterialFacegenTint.h"
-#include "RE/E/ExtraScale.h"
-#include "RE/E/ExtraTextDisplayData.h"
-#include "RE/M/MiddleHighProcessData.h"
 
 namespace InTheirShoes {
 
     namespace {
-        RE::NiColor ToNiColor(const RE::Color& a_color) {
-            return { a_color.red / 255.0f, a_color.green / 255.0f, a_color.blue / 255.0f };
-        }
-
         std::uint8_t ToByte(float a_channel) {
             return static_cast<std::uint8_t>(std::clamp(a_channel * 255.0f, 0.0f, 255.0f));
         }
@@ -97,12 +82,7 @@ namespace InTheirShoes {
         template <class Material>
         Material* FindMaterial(RE::NiAVObject* a_root) {
             Material* found = nullptr;
-            if (!a_root) return found;
-            RE::BSVisit::TraverseScenegraphGeometries(a_root, [&](RE::BSGeometry* a_geom) {
-                auto* shaderProp = a_geom ? a_geom->lightingShaderProp_cast() : nullptr;
-                found = shaderProp ? skyrim_cast<Material*>(shaderProp->material) : nullptr;
-                return found ? RE::BSVisit::BSVisitControl::kStop : RE::BSVisit::BSVisitControl::kContinue;
-            });
+            ForEachMaterial<Material>(a_root, [&](Material* a_material) { if (!found) found = a_material; });
             return found;
         }
 
@@ -142,10 +122,10 @@ namespace InTheirShoes {
                 return a_snapshot.skinTintColor;
             }
             if (!IsBlack(a_snapshot.bodyTintColor)) {
-                return ToNiColor(a_snapshot.bodyTintColor);
+                return RE::NiColor(a_snapshot.bodyTintColor);
             }
             if (auto tone = FindRaceSkinTone(a_snapshot.race, a_snapshot.sex, a_snapshot.tintLayers)) {
-                return ToNiColor(*tone);
+                return RE::NiColor(*tone);
             }
             return std::nullopt;
         }
@@ -173,24 +153,6 @@ namespace InTheirShoes {
         }
     }
 
-    void FaceManager::InstallHook() {
-        REL::Relocation<std::uintptr_t> vtbl{ RE::VTABLE_RaceSexMenu[0] };
-        _origRaceSexMenuProcessMessage = vtbl.write_vfunc(0x4, &Hook_RaceSexMenu_ProcessMessage);
-        SKSE::log::info("Hooked RaceSexMenu::ProcessMessage (0x4)");
-    }
-
-    RE::UI_MESSAGE_RESULTS FaceManager::Hook_RaceSexMenu_ProcessMessage(RE::RaceSexMenu* a_this, RE::UIMessage& a_message) {
-        // RaceSexMenu reads the player's tint masks at the race's tint indices (ID 52412); with a donor of another race
-        // they run past the Dragonborn's masks and crash. kIgnore on kShow drops the menu before it opens (ID 82082),
-        // so RaceMenu doesn't save the donor's tints either.
-        if (a_message.type == RE::UI_MESSAGE_TYPE::kShow && Session::GetSingleton().IsActive() && !a_this->AlwaysOpen()) {
-            SKSE::log::info("Refused to open RaceMenu while impersonating");
-            RE::SendHUDMessage::ShowHUDMessage("You can't change your appearance while impersonating.");
-            return RE::UI_MESSAGE_RESULTS::kIgnore;
-        }
-        return _origRaceSexMenuProcessMessage(a_this, a_message);
-    }
-
     std::optional<FaceSnapshot> FaceManager::CaptureSnapshot(RE::Actor* a_actor) {
         if (!a_actor) return std::nullopt;
 
@@ -205,7 +167,7 @@ namespace InTheirShoes {
         snapshot.race = npc->GetRace();
         snapshot.skin = npc->skin;
         snapshot.farSkin = npc->farSkin;
-        if (npc->GetFormID() == Forms::kPlayerBaseID) {
+        if (Forms::IsPlayerBase(npc)) {
             snapshot.faceNPC = nullptr;
         } else {
             snapshot.faceNPC = (npc->faceNPC && npc->faceNPC != npc) ? npc->faceNPC : npc;
@@ -238,7 +200,7 @@ namespace InTheirShoes {
         if (IsBlack(snapshot.bodyTintColor)) {
             if (auto tone = FindRaceSkinTone(a_actor->GetRace(), snapshot.sex, snapshot.tintLayers)) {
                 SetRGB(snapshot.bodyTintColor, *tone);
-                snapshot.skinTintColor = ToNiColor(*tone);
+                snapshot.skinTintColor = RE::NiColor(*tone);
                 snapshot.hasSkinTintColor = true;
             }
         }
@@ -281,11 +243,7 @@ namespace InTheirShoes {
         if (npc->headParts && npc->numHeadParts > 0) {
             for (std::int8_t i = 0; i < npc->numHeadParts; ++i) {
                 if (npc->headParts[i]) {
-                    bool found = false;
-                    for (auto* existing : snapshot.headParts) {
-                        if (existing == npc->headParts[i]) { found = true; break; }
-                    }
-                    if (!found) snapshot.headParts.push_back(npc->headParts[i]);
+                    if (!std::ranges::contains(snapshot.headParts, npc->headParts[i])) snapshot.headParts.push_back(npc->headParts[i]);
                 }
             }
         }
@@ -323,7 +281,7 @@ namespace InTheirShoes {
         targetNPC->skin = a_snapshot.skin;
         targetNPC->farSkin = a_snapshot.farSkin;
 
-        if (!a_asPuppet && a_snapshot.faceNPC && a_snapshot.faceNPC != targetNPC && a_snapshot.faceNPC->GetFormID() != Forms::kPlayerBaseID) {
+        if (!a_asPuppet && a_snapshot.faceNPC && a_snapshot.faceNPC != targetNPC && !Forms::IsPlayerBase(a_snapshot.faceNPC)) {
             targetNPC->faceNPC = a_snapshot.faceNPC;
         } else {
             targetNPC->faceNPC = nullptr;
@@ -331,13 +289,7 @@ namespace InTheirShoes {
 
         if (!a_snapshot.fullName.empty()) {
             targetNPC->fullName = a_snapshot.fullName;
-            auto* textData = a_targetActor->extraList.GetByType<RE::ExtraTextDisplayData>();
-            if (!textData) {
-                textData = new RE::ExtraTextDisplayData(a_snapshot.fullName.c_str());
-                a_targetActor->extraList.Add(textData);
-            } else {
-                textData->SetName(a_snapshot.fullName.c_str());
-            }
+            a_targetActor->SetDisplayName(a_snapshot.fullName, false);
         }
 
         // 2. Sex & Voice Type
@@ -365,10 +317,7 @@ namespace InTheirShoes {
 
         // 5. Face morphs & parts
         if (!targetNPC->faceData) {
-            targetNPC->faceData = RE::calloc<RE::TESNPC::FaceData>(1);
-            if (targetNPC->faceData) {
-                std::memset(targetNPC->faceData, 0, sizeof(RE::TESNPC::FaceData));
-            }
+            targetNPC->faceData = RE::calloc<RE::TESNPC::FaceData>(1);  // zeroed
         }
         if (targetNPC->faceData) {
             std::ranges::copy(a_snapshot.morphs, targetNPC->faceData->morphs);
@@ -441,22 +390,6 @@ namespace InTheirShoes {
         );
 
         return true;
-    }
-
-    bool FaceManager::CopyAppearance(RE::Actor* a_donor, RE::Actor* a_target) {
-        if (!a_donor || !a_target) {
-            SKSE::log::warn("CopyAppearance called with null actor pointers.");
-            return false;
-        }
-
-        auto donorSnapshot = CaptureSnapshot(a_donor);
-        if (!donorSnapshot) {
-            SKSE::log::error("Failed to capture appearance of donor actor {:08X}.",
-                a_donor->GetFormID());
-            return false;
-        }
-
-        return ApplySnapshot(a_target, *donorSnapshot);
     }
 
     void FaceManager::ReapplyTints(RE::Actor* a_actor, const FaceSnapshot& a_snapshot) {

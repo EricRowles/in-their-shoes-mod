@@ -1,6 +1,7 @@
 #include "PCH.h"
 #include "InventoryManager.h"
 #include "Forms.h"
+#include "ScriptEventFilter.h"
 #include <unordered_set>
 
 namespace InTheirShoes {
@@ -22,9 +23,7 @@ namespace InTheirShoes {
         bool IsBaseSpellOf(RE::SpellItem* a_spell, RE::TESNPC* a_base) {
             auto* effects = a_base ? a_base->actorEffects : nullptr;
             if (!effects) return false;
-            for (std::uint32_t i = 0; i < effects->numSpells; ++i) {
-                if (effects->spells[i] == a_spell) return true;
-            }
+            if (effects->GetIndex(a_spell)) return true;
             for (std::uint32_t i = 0; i < effects->numShouts; ++i) {
                 if (auto* shout = effects->shouts[i]) {
                     for (const auto& var : shout->variations) {
@@ -243,7 +242,6 @@ namespace InTheirShoes {
         }
         // The Dragonborn keeps its abilities (standing stone, blessings); they're recorded so revert leaves them
         a_outSnapshot.abilities.clear();
-        a_outSnapshot.abilitiesRecorded = true;
         for (auto* ability : GetAddedAbilities(a_player)) {
             a_outSnapshot.abilities.push_back(ability->GetFormID());
         }
@@ -312,8 +310,8 @@ namespace InTheirShoes {
         // Abilities the Dragonborn didn't have are the donor's copies, or were added while impersonating
         // (a script's AddSpell on the donor lands on the player)
         std::int32_t removedAbilities = 0;
-        for (auto* ability : a_dragonborn.abilitiesRecorded ? GetAddedAbilities(a_player) : std::vector<RE::SpellItem*>{}) {
-            if (std::ranges::find(a_dragonborn.abilities, ability->GetFormID()) != a_dragonborn.abilities.end()) continue;
+        for (auto* ability : GetAddedAbilities(a_player)) {
+            if (std::ranges::contains(a_dragonborn.abilities, ability->GetFormID())) continue;
             if (a_donor && !IsBaseSpellOf(ability, donorBase) && !a_donor->HasSpell(ability) && a_donor->AddSpell(ability)) {
                 returnedCount++;
             }
@@ -329,6 +327,7 @@ namespace InTheirShoes {
             SKSE::log::warn("TransferAllItems called with null actor pointer.");
             return false;
         }
+        const ScriptEventFilter::TransferScope noScriptEvents;
 
         ClearInventory(a_toActor);
 
@@ -371,6 +370,7 @@ namespace InTheirShoes {
 
     void InventoryManager::TakeAllItems(RE::TESObjectREFR* a_container, RE::Actor* a_toActor) {
         if (!a_container || !a_toActor) return;
+        const ScriptEventFilter::TransferScope noScriptEvents;
         // Collected first: removing items while walking the inventory would invalidate it
         std::vector<ItemStack> toMove;
         for (const auto& [object, entry] : a_container->GetInventory()) {

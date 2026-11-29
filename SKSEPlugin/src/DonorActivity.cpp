@@ -1,6 +1,8 @@
 #include "PCH.h"
 #include "DonorActivity.h"
+#include "GameClock.h"
 #include "GameUtil.h"
+#include "HookUtil.h"
 
 #include <mutex>
 #include <optional>
@@ -19,7 +21,7 @@ namespace InTheirShoes::DonorActivity {
         REL::Relocation<SetActivity_t> _origSetActivity;
         constexpr std::uintptr_t kTypeOffset = 0x3C;
         constexpr std::uintptr_t kTargetOffset = 0x80;
-        // An armed activity is only replayed if the package picks within this long of idle AI starting
+        // An armed activity is only replayed if the package picks within this long (game time) of being armed
         constexpr float kArmedSeconds = 10.0f;
         // Recorded actors are forgotten in bulk past this many (only loaded, sandboxing NPCs are recorded)
         constexpr std::size_t kMaxRecorded = 512;
@@ -34,7 +36,7 @@ namespace InTheirShoes::DonorActivity {
         std::unordered_map<RE::FormID, Activity> s_recorded;
         std::optional<Activity> s_captured;
         std::optional<Activity> s_armed;
-        std::chrono::steady_clock::time_point s_armedTime;
+        GameClock::TimePoint s_armedTime{};
 
         void SetActivity(void* a_state, RE::IProcedureTreeItem::ExecStateContext* a_ctx, std::int32_t a_type,
             RE::ObjectRefHandle* a_target) {
@@ -46,7 +48,7 @@ namespace InTheirShoes::DonorActivity {
             RE::ObjectRefHandle replayed;
             if (isPlayer && package) {
                 std::scoped_lock lock(s_lock);
-                if (s_armed && SecondsSince(s_armedTime) > kArmedSeconds) {
+                if (s_armed && GameClock::SecondsSince(s_armedTime) > kArmedSeconds) {
                     s_armed.reset();
                 }
                 if (s_armed && s_armed->package == package->GetFormID()) {
@@ -88,7 +90,7 @@ namespace InTheirShoes::DonorActivity {
                 calls.push_back(text.address() + i);
             }
         }
-        if (calls.empty() || calls.size() > kTrampolineCalls) {
+        if (calls.empty() || calls.size() > HookUtil::kMaxCallHooks) {
             SKSE::log::warn("Sandbox activity hook skipped: {} calls found; the player won't resume the donor's sandbox activity",
                 calls.size());
             return;
@@ -117,7 +119,7 @@ namespace InTheirShoes::DonorActivity {
         std::scoped_lock lock(s_lock);
         s_armed = std::exchange(s_captured, std::nullopt);
         if (!s_armed) return Resume::kNone;
-        s_armedTime = std::chrono::steady_clock::now();
+        s_armedTime = GameClock::Now();
         const auto target = s_armed->target.get();
         const auto* base = target ? target->GetBaseObject() : nullptr;
         return base && base->Is(RE::FormType::Furniture) ? Resume::kFurniture : Resume::kActivity;

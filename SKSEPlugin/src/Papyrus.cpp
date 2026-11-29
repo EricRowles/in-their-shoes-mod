@@ -1,120 +1,79 @@
 #include "PCH.h"
 #include "Papyrus.h"
 #include "IdleAIManager.h"
-#include "AliasSwapManager.h"
-#include "FactionManager.h"
 #include "DialogueManager.h"
 #include "DonorActivity.h"
 #include "GameUtil.h"
 #include "ImpersonationManager.h"
+#include "ScriptEventFilter.h"
 #include "Session.h"
 #include "Settings.h"
 #include "Version.h"
-#include <RE/C/ControlMap.h>
-#include <RE/T/TESRace.h>
-#include <RE/F/FunctionArguments.h>
 
 namespace InTheirShoes::Papyrus {
 
     namespace {
-        bool Impersonate(RE::StaticFunctionTag*, RE::Actor* a_donor, RE::Actor* a_puppet) {
+        // Impersonate and Revert return "" on success, otherwise why they failed (shown to the player)
+        RE::BSFixedString Impersonate(RE::StaticFunctionTag*, RE::Actor* a_donor, RE::Actor* a_puppet) {
             // While the donor still runs its package, for TakeOverDonorActivity
             DonorActivity::Capture(a_donor);
-            if (ImpersonationManager::GetSingleton().Impersonate(a_donor, a_puppet)) return true;
-            DonorActivity::Clear();
-            return false;
+            const auto failure = ImpersonationManager::GetSingleton()->Impersonate(a_donor, a_puppet);
+            if (!failure.empty()) {
+                DonorActivity::Clear();
+            }
+            return failure;
         }
 
-        bool Revert(RE::StaticFunctionTag*) {
-            return ImpersonationManager::GetSingleton().Revert();
+        RE::BSFixedString Revert(RE::StaticFunctionTag*) {
+            return ImpersonationManager::GetSingleton()->Revert();
         }
 
         // --- Settings (ITS_MCMScript) ---
 
-        void SetIdleAIEnabled(RE::StaticFunctionTag*, bool a_enabled) {
-            Settings::GetSingleton().SetIdleAIEnabled(a_enabled);
+        std::optional<Settings::Id> FindSetting(const RE::BSFixedString& a_name) {
+            auto id = Settings::Find(a_name.c_str());
+            if (!id) SKSE::log::error("ITS_NG: no setting named '{}'", a_name.c_str());
+            return id;
         }
 
-        void SetIdleAITimeout(RE::StaticFunctionTag*, float a_seconds) {
-            Settings::GetSingleton().SetIdleTimeout(a_seconds);
+        float GetSetting(RE::StaticFunctionTag*, RE::BSFixedString a_name) {
+            const auto id = FindSetting(a_name);
+            return id ? Settings::GetSingleton()->Get(*id) : 0.0f;
         }
 
-        // IdleAIManager's state is the main thread's (its Update runs there), so the change is handled there
-        void SetIdleAIPackage(RE::StaticFunctionTag*, std::int32_t a_index) {
-            Settings::GetSingleton().SetIdlePackage(a_index);
-            SKSE::GetTaskInterface()->AddTask([] { IdleAIManager::GetSingleton().OnIdlePackageChanged(); });
+        // The setting's default, minimum and maximum
+        std::vector<float> GetSettingRange(RE::StaticFunctionTag*, RE::BSFixedString a_name) {
+            const auto id = FindSetting(a_name);
+            if (!id) return { 0.0f, 0.0f, 0.0f };
+            const auto& info = Settings::kInfo[static_cast<std::size_t>(*id)];
+            return { info.defaultValue, info.min, info.max };
         }
 
-        void SetIdleTravelDestination(RE::StaticFunctionTag*, std::int32_t a_index) {
-            Settings::GetSingleton().SetTravelDestination(a_index);
-            SKSE::GetTaskInterface()->AddTask([] { IdleAIManager::GetSingleton().OnTravelDestinationChanged(); });
-        }
-
-        void SetIdleChatterTime(RE::StaticFunctionTag*, float a_seconds) {
-            Settings::GetSingleton().SetIdleChatterInterval(a_seconds);
-        }
-
-        void SetNPCVoiceEnabled(RE::StaticFunctionTag*, bool a_enabled) {
-            Settings::GetSingleton().SetNPCVoiceEnabled(a_enabled);
-        }
-
-        void SetNativeRedirectEnabled(RE::StaticFunctionTag*, bool a_enabled) {
-            Settings::GetSingleton().SetNativeRedirectEnabled(a_enabled);
-        }
-
-        void SetPuppetFollowsPlayer(RE::StaticFunctionTag*, bool a_follows) {
-            Settings::GetSingleton().SetPuppetFollowsPlayer(a_follows);
-            ImpersonationManager::GetSingleton().OnPuppetFollowsChanged();
-        }
-
-        // ITS_IdlePackage.Apply: see IdleAIManager::BeginIdlePackageApply
-        std::int32_t BeginIdlePackageApply(RE::StaticFunctionTag*, std::int32_t a_sequence, bool a_aiDriven) {
-            return std::to_underlying(IdleAIManager::GetSingleton().BeginIdlePackageApply(a_sequence, a_aiDriven));
-        }
-
-        RE::BSFixedString GetCurrentSceneName(RE::StaticFunctionTag*) {
-            auto* scene = GetPlayingScene(RE::PlayerCharacter::GetSingleton());
-            if (!scene) return ""sv;
-            // Editor IDs are only kept in memory with a mod such as powerofthree's Tweaks
-            const std::string_view editorID = scene->GetFormEditorID();
-            return editorID.empty() ? fmt::format("{:08X}", scene->GetFormID()) : std::string(editorID);
-        }
-
-        std::int32_t GetTemporaryFactionCount(RE::StaticFunctionTag*) {
-            return static_cast<std::int32_t>(FactionManager::GetSingleton().GetGivenFactions().size());
-        }
-
-        std::int32_t GetTemporaryAliasCount(RE::StaticFunctionTag*) {
-            return static_cast<std::int32_t>(AliasSwapManager::GetSingleton().GetSwappedAliasCount());
+        void SetSetting(RE::StaticFunctionTag*, RE::BSFixedString a_name, float a_value) {
+            const auto id = FindSetting(a_name);
+            if (!id) return;
+            Settings::GetSingleton()->Set(*id, a_value);
+            if (*id == Settings::Id::kIdlePackage) {
+                IdleAIManager::GetSingleton()->OnIdlePackageChanged();
+            } else if (*id == Settings::Id::kPuppetFollows) {
+                ImpersonationManager::GetSingleton()->OnPuppetFollowsChanged();
+            }
         }
 
         bool OpenSelfDialogue(RE::StaticFunctionTag*, RE::Actor* a_speaker) {
             SKSE::log::info("OpenSelfDialogue called from Papyrus with speaker {:08X}",
                 a_speaker ? a_speaker->GetFormID() : 0u);
-            return DialogueManager::GetSingleton().OpenSelfDialogue(a_speaker);
+            return DialogueManager::GetSingleton()->OpenSelfDialogue(a_speaker);
         }
 
-        // ValidateImpersonateTarget's result. The values are part of the Papyrus API (documented in ITS_NG.psc,
-        // checked in ITS_QuestScript.psc), so never renumber them.
-        enum class TargetValidation : std::int32_t {
-            kValid = 0,
-            kInvalid = 1,
-            kPlayer = 2,
-            kDead = 3,
-            kChild = 4,
-            kNotHumanoid = 5,
-            kMounted = 6,
-            kGhost = 7,
-            kPlayerTransformed = 8,
-            kSpawned = 9,
-        };
-
-        TargetValidation ValidateTarget(RE::Actor* a_target) {
+        // Why a_target can't be impersonated, or "" if it can. Whether the player is transformed is checked by Impersonate.
+        RE::BSFixedString ValidateImpersonateTarget(RE::StaticFunctionTag*, RE::Actor* a_target) {
+            constexpr auto kInvalid = "Cannot impersonate this target."sv;
             if (!a_target) {
-                return TargetValidation::kInvalid;
+                return kInvalid;
             }
             if (a_target->IsPlayerRef()) {
-                return TargetValidation::kPlayer;
+                return "Cannot impersonate yourself."sv;
             }
             auto* actorState = a_target->AsActorState();
             if (actorState) {
@@ -123,49 +82,42 @@ namespace InTheirShoes::Papyrus {
                     lifeState == RE::ACTOR_LIFE_STATE::kDying ||
                     lifeState == RE::ACTOR_LIFE_STATE::kBleedout ||
                     lifeState == RE::ACTOR_LIFE_STATE::kEssentialDown) {
-                    return TargetValidation::kDead;
+                    return "Cannot impersonate: target is dead or dying."sv;
                 }
             }
             if (a_target->IsDead() || a_target->IsInKillMove()) {
-                return TargetValidation::kDead;
+                return "Cannot impersonate: target is dead or dying."sv;
             }
             if (a_target->IsGhost()) {
-                return TargetValidation::kGhost;
+                return "Cannot impersonate: target is a ghost."sv;
             }
             // A spawned actor (FF form ID, e.g. a leveled bandit) can be deleted while parked, and a session saved
             // with a missing donor can't be restored or reverted
             if (a_target->IsDynamicForm()) {
-                return TargetValidation::kSpawned;
+                return "Cannot impersonate: target is a temporary spawned actor."sv;
             }
             auto* base = a_target->GetActorBase();
             if (!base) {
-                return TargetValidation::kInvalid;
+                return kInvalid;
             }
             auto* npc = skyrim_cast<RE::TESNPC*>(base);
             if (!npc) {
-                return TargetValidation::kNotHumanoid;
+                return "Cannot impersonate: target is not humanoid."sv;
             }
             auto* race = npc->GetRace();
             if (!race) {
                 race = a_target->GetRace();
             }
             if (!race || !race->data.flags.all(RE::RACE_DATA::Flag::kFaceGenHead)) {
-                return TargetValidation::kNotHumanoid;
+                return "Cannot impersonate: target is not humanoid."sv;
             }
             if (race->IsChildRace() || race->data.flags.all(RE::RACE_DATA::Flag::kChild)) {
-                return TargetValidation::kChild;
+                return "Cannot impersonate: target is a child."sv;
             }
             if (a_target->IsOnMount()) {
-                return TargetValidation::kMounted;
+                return "Cannot impersonate: target is mounted."sv;
             }
-            if (ImpersonationManager::IsPlayerTransformed()) {
-                return TargetValidation::kPlayerTransformed;
-            }
-            return TargetValidation::kValid;
-        }
-
-        std::int32_t ValidateImpersonateTarget(RE::StaticFunctionTag*, RE::Actor* a_target) {
-            return std::to_underlying(ValidateTarget(a_target));
+            return ""sv;
         }
 
         // The plugin's version (project VERSION in CMakeLists.txt), shown in the MCM
@@ -175,44 +127,39 @@ namespace InTheirShoes::Papyrus {
 
         // The plugin owns whether the player is impersonating; ITS_QuestScript keeps its aliases in line with it
         bool IsImpersonating(RE::StaticFunctionTag*) {
-            return Session::GetSingleton().IsActive();
+            return Session::GetSingleton()->IsActive();
         }
 
         RE::Actor* GetDonor(RE::StaticFunctionTag*) {
-            auto& session = Session::GetSingleton();
+            auto& session = *Session::GetSingleton();
             return session.IsActive() ? session.GetDonor() : nullptr;
         }
 
         RE::Actor* GetPuppet(RE::StaticFunctionTag*) {
-            auto& session = Session::GetSingleton();
+            auto& session = *Session::GetSingleton();
             return session.IsActive() ? session.GetPuppet() : nullptr;
         }
 
         // The donor's name for the MCM: "None" when not impersonating, "Not Found" when a saved session's donor no
         // longer exists (the Dragonborn's baseline was loaded without a session)
         RE::BSFixedString GetDonorName(RE::StaticFunctionTag*) {
-            auto& session = Session::GetSingleton();
+            auto& session = *Session::GetSingleton();
             if (auto* donor = session.IsActive() ? session.GetDonor() : nullptr) {
                 return donor->GetDisplayFullName();
             }
-            return ImpersonationManager::GetSingleton().GetBaseline() ? "Not Found"sv : "None"sv;
+            return ImpersonationManager::GetSingleton()->GetBaseline() ? "Not Found"sv : "None"sv;
         }
 
-        bool IsPlayerTransformed(RE::StaticFunctionTag*) {
-            return ImpersonationManager::IsPlayerTransformed();
-        }
-
-        // The player takes over what the donor was doing (#48): its furniture, or else its package, through idle AI
         // The player takes over what the donor was doing (#48). A donor's sandbox activity resumes through idle AI on
         // the same marker or seat, so a seated eater keeps eating: starting the package after the engine seated the
         // player made it stand up. Otherwise the player takes the donor's furniture, or else runs its package.
         std::int32_t TakeOverDonorActivity(RE::StaticFunctionTag*) {
-            auto& idleAI = IdleAIManager::GetSingleton();
+            auto& idleAI = *IdleAIManager::GetSingleton();
             if (const auto resume = DonorActivity::Arm(); resume != DonorActivity::Resume::kNone) {
                 if (idleAI.StartNow()) return resume == DonorActivity::Resume::kFurniture ? 1 : 2;
                 DonorActivity::Clear();
             }
-            if (ImpersonationManager::GetSingleton().TakeDonorFurniture()) return 1;
+            if (ImpersonationManager::GetSingleton()->TakeDonorFurniture()) return 1;
             return idleAI.StartNow() ? 2 : 0;
         }
 
@@ -222,9 +169,10 @@ namespace InTheirShoes::Papyrus {
 
         using VM = RE::BSScript::IVirtualMachine;
 
-        // --- Trigger events ---
+        // --- Script events ---
         // A trigger with a script property set to the donor also gets the player's enter/leave events for the donor.
-        // Runs on any thread: reads only Session and the VM's locked script table.
+        // Item and equip events the donor's scripts shouldn't see are dropped (ScriptEventFilter).
+        // Runs on any thread: reads only Session, the VM's locked script table and ScriptEventFilter's locked state.
 
         using SendEvent_t = void(VM*, RE::VMHandle, const RE::BSFixedString&, RE::BSScript::IFunctionArguments*);
         REL::Relocation<SendEvent_t> _origSendEvent;
@@ -255,7 +203,9 @@ namespace InTheirShoes::Papyrus {
         void SendEvent(VM* a_vm, RE::VMHandle a_handle, const RE::BSFixedString& a_eventName, RE::BSScript::IFunctionArguments* a_args) {
             static const RE::BSFixedString onTriggerEnter{ "OnTriggerEnter" };
             static const RE::BSFixedString onTriggerLeave{ "OnTriggerLeave" };
-            auto& session = Session::GetSingleton();
+            // Not sent at all: whoever sends the event owns a_args (RelayEvent passes the same ones to every receiver)
+            if (ScriptEventFilter::ShouldDrop(a_vm, a_handle, a_eventName)) return;
+            auto& session = *Session::GetSingleton();
             auto* donor = session.IsActive() ? session.GetDonor() : nullptr;
             // The VM owns a_args once the event is sent, so they're read first
             const bool sendForDonor = donor && a_args && (a_eventName == onTriggerEnter || a_eventName == onTriggerLeave) &&
@@ -271,7 +221,7 @@ namespace InTheirShoes::Papyrus {
             if (_origSendEvent.address()) return;
             REL::Relocation<std::uintptr_t> vtbl{ RE::VTABLE_BSScript__Internal__VirtualMachine[0] };
             _origSendEvent = vtbl.write_vfunc(0x24, &SendEvent);
-            SKSE::log::info("Hooked VirtualMachine::SendEvent (0x24) to send trigger events for the donor.");
+            SKSE::log::info("Hooked VirtualMachine::SendEvent (0x24) for trigger events and item event filtering.");
         }
     }
 
@@ -287,20 +237,11 @@ namespace InTheirShoes::Papyrus {
 
         a_vm->RegisterFunction("Impersonate", className, Impersonate);
         a_vm->RegisterFunction("Revert", className, Revert);
-        a_vm->RegisterFunction("SetIdleAIEnabled", className, SetIdleAIEnabled);
-        a_vm->RegisterFunction("SetIdleAITimeout", className, SetIdleAITimeout);
-        a_vm->RegisterFunction("SetIdleAIPackage", className, SetIdleAIPackage);
-        a_vm->RegisterFunction("SetIdleTravelDestination", className, SetIdleTravelDestination);
-        a_vm->RegisterFunction("GetCurrentSceneName", className, GetCurrentSceneName);
-        a_vm->RegisterFunction("GetTemporaryFactionCount", className, GetTemporaryFactionCount);
-        a_vm->RegisterFunction("GetTemporaryAliasCount", className, GetTemporaryAliasCount);
-        a_vm->RegisterFunction("SetIdleChatterTime", className, SetIdleChatterTime);
+        a_vm->RegisterFunction("GetSetting", className, GetSetting);
+        a_vm->RegisterFunction("GetSettingRange", className, GetSettingRange);
+        a_vm->RegisterFunction("SetSetting", className, SetSetting);
         a_vm->RegisterFunction("OpenSelfDialogue", className, OpenSelfDialogue);
-        a_vm->RegisterFunction("SetNPCVoiceEnabled", className, SetNPCVoiceEnabled);
-        a_vm->RegisterFunction("SetNativeRedirectEnabled", className, SetNativeRedirectEnabled);
-        a_vm->RegisterFunction("SetPuppetFollowsPlayer", className, SetPuppetFollowsPlayer);
         a_vm->RegisterFunction("ValidateImpersonateTarget", className, ValidateImpersonateTarget);
-        a_vm->RegisterFunction("IsPlayerTransformed", className, IsPlayerTransformed);
         a_vm->RegisterFunction("TakeOverDonorActivity", className, TakeOverDonorActivity);
         a_vm->RegisterFunction("IsPlayerSettledInFurniture", className, IsPlayerSettledInFurniture);
         a_vm->RegisterFunction("GetPluginVersion", className, GetPluginVersion);
@@ -308,7 +249,6 @@ namespace InTheirShoes::Papyrus {
         a_vm->RegisterFunction("GetDonor", className, GetDonor);
         a_vm->RegisterFunction("GetPuppet", className, GetPuppet);
         a_vm->RegisterFunction("GetDonorName", className, GetDonorName);
-        a_vm->RegisterFunction("BeginIdlePackageApply", className, BeginIdlePackageApply);
 
         SKSE::log::info("Registered ITS_NG Papyrus functions.");
         return true;

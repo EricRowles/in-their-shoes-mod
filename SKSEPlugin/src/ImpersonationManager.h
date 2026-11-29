@@ -1,7 +1,7 @@
 #pragma once
 
-#include "Singleton.h"
 #include <optional>
+#include <string_view>
 #include <unordered_set>
 #include <cstdint>
 
@@ -25,7 +25,7 @@ namespace InTheirShoes {
     // three actors, and keeping the donor parked. Who is who is published in Session for the hooks.
     // Not thread-safe.
     class ImpersonationManager :
-        public Singleton<ImpersonationManager>,
+        public REX::Singleton<ImpersonationManager>,
         public RE::BSTEventSink<SKSE::NiNodeUpdateEvent> {
     public:
         void Initialize();
@@ -35,9 +35,12 @@ namespace InTheirShoes {
         // rebuilt (#14)
         RE::BSEventNotifyControl ProcessEvent(const SKSE::NiNodeUpdateEvent* a_event, RE::BSTEventSource<SKSE::NiNodeUpdateEvent>* a_eventSource) override;
 
+        // Impersonate and Revert return "" on success, otherwise why they failed (shown to the player).
+        // Both refuse while the player is in Werewolf or Vampire Lord form, or changing into or out of it.
+
         // Starts impersonating a_donor, or switches to it if already impersonating someone else.
         // Moves the donor to the storage marker; the caller positions the puppet beforehand.
-        bool Impersonate(RE::Actor* a_donor, RE::Actor* a_puppet);
+        std::string_view Impersonate(RE::Actor* a_donor, RE::Actor* a_puppet);
         // Puts the player in the furniture (chair, bed, crafting station...) the donor was using when Impersonate
         // parked it (#48). The caller moves the player to the donor's spot first. Whether the player is getting in.
         bool TakeDonorFurniture();
@@ -46,10 +49,7 @@ namespace InTheirShoes {
 
         // Ends impersonation: the donor gets the player's current items/spells/stats, and the
         // player gets their baseline back. The caller moves the actors afterwards.
-        bool Revert();
-        // Whether the player is in Werewolf or Vampire Lord form (or changing into or out of it).
-        // Impersonate and Revert refuse while it is true.
-        static bool IsPlayerTransformed();
+        std::string_view Revert();
 
         // Applies Settings::DoesPuppetFollowPlayer to the puppet, bringing it to the player if it now follows
         void OnPuppetFollowsChanged();
@@ -72,15 +72,16 @@ namespace InTheirShoes {
         void OnPostLoadGame();
 
     private:
-        friend Singleton<ImpersonationManager>;
+        friend REX::Singleton<ImpersonationManager>;
         ImpersonationManager() = default;
         ~ImpersonationManager() = default;
 
-        static bool IsActive() { return Session::GetSingleton().IsActive(); }
-        static RE::Actor* GetDonor() { return Session::GetSingleton().GetDonor(); }
-        static RE::Actor* GetPuppet() { return Session::GetSingleton().GetPuppet(); }
+        static bool IsActive() { return Session::GetSingleton()->IsActive(); }
+        static RE::Actor* GetDonor() { return Session::GetSingleton()->GetDonor(); }
+        static RE::Actor* GetPuppet() { return Session::GetSingleton()->GetPuppet(); }
         static RE::Actor* GetPlayer() { return Session::GetPlayer(); }
 
+        static bool IsPlayerTransformed();
         void CaptureBaseline(RE::Actor* a_player);
         void BeginSession(RE::Actor* a_donor);
         void EndSession();

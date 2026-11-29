@@ -2,7 +2,6 @@
 #include "ImpersonationManager.h"
 #include "ActorHooks.h"
 #include "AliasSwapManager.h"
-#include "FactionManager.h"
 #include "FaceManager.h"
 #include "Forms.h"
 #include "GameUtil.h"
@@ -48,16 +47,8 @@ namespace InTheirShoes {
         if (shown && _baseline->face.fullName == shown) return;
 
         // A naming alias moved to the player leaves the puppet nameless, with no activation prompt (#23). The alias's
-        // message outranks a custom name, so clear it first.
-        auto* textData = puppet->extraList.GetByType<RE::ExtraTextDisplayData>();
-        if (!textData) {
-            puppet->extraList.Add(new RE::ExtraTextDisplayData(_baseline->face.fullName.c_str()));
-        } else {
-            textData->displayNameText = nullptr;
-            textData->ownerQuest = nullptr;
-            textData->ownerInstance = RE::ExtraTextDisplayData::DisplayDataType::kCustomName;
-            textData->SetName(_baseline->face.fullName.c_str());
-        }
+        // message outranks a custom name, so it is cleared (a_force).
+        puppet->SetDisplayName(_baseline->face.fullName, true);
         SKSE::log::info("Restored the puppet's name (was '{}')", shown ? shown : "");
     }
 
@@ -77,9 +68,9 @@ namespace InTheirShoes {
             return RE::BSEventNotifyControl::kContinue;
         }
         SKSE::GetTaskInterface()->AddTask([]() {
-            auto& self = GetSingleton();
+            auto& self = *GetSingleton();
             if (IsActive() && self._donorFace) {
-                FaceManager::GetSingleton().ReapplyTints(GetPlayer(), *self._donorFace);
+                FaceManager::ReapplyTints(GetPlayer(), *self._donorFace);
                 SKSE::log::info("Reapplied the donor's skin and hair colors after the player's 3D was updated");
             }
         });
@@ -89,27 +80,27 @@ namespace InTheirShoes {
     void ImpersonationManager::AttachDonor(RE::Actor* a_donor) {
         _donorKeepAlive.reset(a_donor);
         auto* base = a_donor ? a_donor->GetActorBase() : nullptr;
-        Session::GetSingleton().SetDonor(a_donor, base ? ActorHooks::GetNPCVoiceType(base) : nullptr);
+        Session::GetSingleton()->SetDonor(a_donor, base ? ActorHooks::GetNPCVoiceType(base) : nullptr);
     }
 
     void ImpersonationManager::DetachDonor() {
-        Session::GetSingleton().SetDonor(nullptr, nullptr);
+        Session::GetSingleton()->SetDonor(nullptr, nullptr);
         _donorKeepAlive.reset();
     }
 
     void ImpersonationManager::AttachPuppet(RE::Actor* a_puppet) {
         _puppetKeepAlive.reset(a_puppet);
-        Session::GetSingleton().SetPuppet(a_puppet);
+        Session::GetSingleton()->SetPuppet(a_puppet);
     }
 
     void ImpersonationManager::SetBaseline(Baseline a_baseline) {
         _baseline = std::move(a_baseline);
-        Session::GetSingleton().SetOrigPlayerVoiceType(_baseline->face.voiceType);
+        Session::GetSingleton()->SetOrigPlayerVoiceType(_baseline->face.voiceType);
     }
 
     void ImpersonationManager::CaptureBaseline(RE::Actor* a_player) {
         Baseline baseline;
-        if (auto face = FaceManager::GetSingleton().CaptureSnapshot(a_player)) {
+        if (auto face = FaceManager::CaptureSnapshot(a_player)) {
             baseline.face = std::move(*face);
         }
         if (auto stats = StatManager::CaptureSnapshot(a_player)) {
@@ -126,19 +117,18 @@ namespace InTheirShoes {
         return IsQuestRunning(Forms::playerWerewolfQuest) || IsQuestRunning(Forms::dlc1PlayerVampireQuest);
     }
 
-    bool ImpersonationManager::Impersonate(RE::Actor* a_donor, RE::Actor* a_puppet) {
+    std::string_view ImpersonationManager::Impersonate(RE::Actor* a_donor, RE::Actor* a_puppet) {
+        constexpr auto kFailed = "Impersonation failed."sv;
         auto* player = RE::PlayerCharacter::GetSingleton();
         if (!player || !a_donor || !a_puppet || a_donor == player || a_donor == a_puppet) {
             SKSE::log::warn("Impersonate called with invalid actors.");
-            return false;
+            return kFailed;
         }
         // The baseline (or the session being handed back) would capture the beast race
         if (IsPlayerTransformed()) {
             SKSE::log::warn("Impersonate refused: the player is transformed.");
-            return false;
+            return "Cannot impersonate while transformed."sv;
         }
-
-        auto& faces = FaceManager::GetSingleton();
 
         // The player is about to be moved to the donor's spot; one still in furniture couldn't take the donor's (#48)
         LeaveFurniture(player);
@@ -147,7 +137,7 @@ namespace InTheirShoes {
             // Donor-to-donor switch: hand the current state back to the old donor, who takes the player's place
             // (the quest script then moves the player to the new donor's spot)
             auto* oldDonor = GetDonor();
-            if (oldDonor == a_donor) return false;
+            if (oldDonor == a_donor) return kFailed;
             EndSession();
             if (oldDonor) {
                 ReturnStateToDonor(oldDonor);
@@ -167,9 +157,9 @@ namespace InTheirShoes {
 
         // Kept for the session: the donor's rendered skin and hair tints can only be read while its 3D is
         // loaded, and on a later load it is parked out of sight
-        _donorFace = faces.CaptureSnapshot(a_donor);
+        _donorFace = FaceManager::CaptureSnapshot(a_donor);
         if (_donorFace) {
-            faces.ApplySnapshot(player, *_donorFace);
+            FaceManager::ApplySnapshot(player, *_donorFace);
         } else {
             SKSE::log::error("Failed to capture the appearance of donor {:08X}.", a_donor->GetFormID());
         }
@@ -188,7 +178,7 @@ namespace InTheirShoes {
         }
 
         BeginSession(a_donor);
-        return true;
+        return ""sv;
     }
 
     bool ImpersonationManager::TakeDonorFurniture() {
@@ -215,13 +205,13 @@ namespace InTheirShoes {
         return sitSleep == kIsSitting || sitSleep == kIsSleeping;
     }
 
-    bool ImpersonationManager::Revert() {
+    std::string_view ImpersonationManager::Revert() {
         auto* player = RE::PlayerCharacter::GetSingleton();
-        if (!player || !IsActive()) return false;
+        if (!player || !IsActive()) return "Couldn't return to your body."sv;
         // Restoring the baseline race mid-transformation would be undone (to the donor's race) when it ends
         if (IsPlayerTransformed()) {
             SKSE::log::warn("Revert refused: the player is transformed.");
-            return false;
+            return "Cannot return to your body while transformed."sv;
         }
 
         auto* donor = GetDonor();
@@ -232,7 +222,7 @@ namespace InTheirShoes {
         }
 
         if (_baseline) {
-            FaceManager::GetSingleton().ApplySnapshot(player, _baseline->face);
+            FaceManager::ApplySnapshot(player, _baseline->face);
             StatManager::ApplySnapshot(player, _baseline->stats);
             StatManager::RestoreProgress(player, _baseline->progress);
         }
@@ -248,7 +238,7 @@ namespace InTheirShoes {
         ReleasePuppet();
         ClearSessionState();
         SKSE::log::info("Reverted to the Dragonborn.");
-        return true;
+        return ""sv;
     }
 
     void ImpersonationManager::ReturnStateToDonor(RE::Actor* a_donor) {
@@ -262,16 +252,13 @@ namespace InTheirShoes {
     void ImpersonationManager::BeginSession(RE::Actor* a_donor) {
         auto* player = RE::PlayerCharacter::GetSingleton();
         AttachDonor(a_donor);
-        Session::GetSingleton().SetActive(true);
+        Session::GetSingleton()->SetActive(true);
 
         SKSE::log::info("Beginning impersonation: Donor {:08X} ({})", a_donor->GetFormID(), a_donor->GetName());
 
         // After its items have moved to the player
         RemoveUniqueDonorOutfit(a_donor);
-        auto& factions = FactionManager::GetSingleton();
-        factions.CaptureDragonborn(player);
-        AliasSwapManager::GetSingleton().SwapDonorAliasesToPlayer(a_donor, player);
-        factions.TakeOnDonorFactions(a_donor, player);
+        AliasSwapManager::GetSingleton()->SwapDonorAliasesToPlayer(a_donor, player);
 
         if (auto* puppet = GetPuppet()) {
             ApplyPuppetFollowState(puppet);
@@ -286,19 +273,22 @@ namespace InTheirShoes {
         SKSE::log::info("Ending impersonation of donor {:08X}", donor ? donor->GetFormID() : 0u);
 
         // While the player still holds the aliases, whose factions stay with them
-        FactionManager::GetSingleton().ReturnFactions(donor, GetPlayer());
-        AliasSwapManager::GetSingleton().RestoreSwappedAliases(donor);
-
         Lifecycle::OnSessionEnd();
+        AliasSwapManager::GetSingleton()->RestoreSwappedAliases(donor);
 
-        Session::GetSingleton().SetActive(false);
+        Session::GetSingleton()->SetActive(false);
         DetachDonor();
     }
 
     void ImpersonationManager::ApplyPuppetFollowState(RE::Actor* a_puppet) {
         // The follow package itself lives on the PlayerPuppet alias, gated by the ITS_PuppetFollows global.
         // Teammate status lets the puppet travel through load doors with the player.
-        if (Settings::GetSingleton().DoesPuppetFollowPlayer()) {
+        const bool follows = Settings::GetSingleton()->DoesPuppetFollowPlayer();
+        if (Forms::puppetFollows) {
+            Forms::puppetFollows->value = follows ? 1.0f : 0.0f;
+        }
+        if (!a_puppet) return;
+        if (follows) {
             a_puppet->GetActorRuntimeData().boolBits.set(RE::Actor::BOOL_BITS::kPlayerTeammate);
         } else {
             a_puppet->GetActorRuntimeData().boolBits.reset(RE::Actor::BOOL_BITS::kPlayerTeammate);
@@ -312,14 +302,14 @@ namespace InTheirShoes {
             auto* base = a_puppet->GetActorBase();
             bool bodyChanges = base && (base->GetSex() != _baseline->face.sex || a_puppet->GetRace() != _baseline->face.race);
             _puppetRefresh = bodyChanges ? PuppetRefresh::kReloadThenReapply : PuppetRefresh::kReapply;
-            FaceManager::GetSingleton().ApplySnapshot(a_puppet, _baseline->face, true, true);
+            FaceManager::ApplySnapshot(a_puppet, _baseline->face, true, true);
         }
         ApplyPuppetFollowState(a_puppet);
         a_puppet->AllowPCDialogue(true);
         a_puppet->AllowBleedoutDialogue(true);
         a_puppet->StopCombat();
         a_puppet->EvaluatePackage(true, true);
-        SKSE::log::info("Configured puppet {:08X} (followsPlayer={}).", a_puppet->GetFormID(), Settings::GetSingleton().DoesPuppetFollowPlayer());
+        SKSE::log::info("Configured puppet {:08X} (followsPlayer={}).", a_puppet->GetFormID(), Settings::GetSingleton()->DoesPuppetFollowPlayer());
     }
 
     void ImpersonationManager::ReleasePuppet() {
@@ -331,11 +321,11 @@ namespace InTheirShoes {
     }
 
     void ImpersonationManager::OnPuppetFollowsChanged() {
-        auto* puppet = GetPuppet();
-        if (!puppet || !IsActive()) return;
-
-        const bool follows = Settings::GetSingleton().DoesPuppetFollowPlayer();
+        auto* puppet = IsActive() ? GetPuppet() : nullptr;
         ApplyPuppetFollowState(puppet);
+        if (!puppet) return;
+
+        const bool follows = Settings::GetSingleton()->DoesPuppetFollowPlayer();
         auto* player = RE::PlayerCharacter::GetSingleton();
         if (follows && player &&
             (puppet->GetParentCell() != player->GetParentCell() || puppet->GetPosition().GetDistance(player->GetPosition()) > 1000.0f)) {
@@ -368,7 +358,7 @@ namespace InTheirShoes {
             return;
         }
         _puppetRefresh = PuppetRefresh::kNone;
-        FaceManager::GetSingleton().ApplySnapshot(puppet, _baseline->face, true, true);
+        FaceManager::ApplySnapshot(puppet, _baseline->face, true, true);
         SKSE::log::info("Reapplied Dragonborn appearance to puppet {:08X} after its 3D loaded.", puppet->GetFormID());
     }
 
@@ -400,7 +390,7 @@ namespace InTheirShoes {
         SKSE::log::info("Donor {:08X} moved away from holding marker; leashing back.", donor->GetFormID());
         _leashQueued = true;
         SKSE::GetTaskInterface()->AddTask([donorHandle = donor->GetHandle(), markerHandle = _storageMarker]() {
-            ImpersonationManager::GetSingleton()._leashQueued = false;
+            ImpersonationManager::GetSingleton()->_leashQueued = false;
             auto d = donorHandle.get();
             auto m = markerHandle.get();
             if (d && m) {
@@ -422,8 +412,8 @@ namespace InTheirShoes {
 
         AttachDonor(a_donor);
         const auto aliasCount = a_aliases.size();
-        AliasSwapManager::GetSingleton().SetSwappedAliases(std::move(a_aliases));
-        Session::GetSingleton().SetActive(true);
+        AliasSwapManager::GetSingleton()->SetSwappedAliases(std::move(a_aliases));
+        Session::GetSingleton()->SetActive(true);
         SKSE::log::info("Restored impersonation session: Donor {:08X} ({} swapped aliases)", a_donor->GetFormID(), aliasCount);
     }
 
@@ -431,7 +421,7 @@ namespace InTheirShoes {
         // Put the in-memory player record back before another save loads over it
         if (_baseline) {
             if (auto* player = RE::PlayerCharacter::GetSingleton(); player && player->GetActorBase()) {
-                FaceManager::GetSingleton().ApplySnapshot(player, _baseline->face, false);
+                FaceManager::ApplySnapshot(player, _baseline->face, false);
             }
         }
 
@@ -439,12 +429,12 @@ namespace InTheirShoes {
     }
 
     void ImpersonationManager::ClearSessionState() {
-        Session::GetSingleton().SetActive(false);
+        Session::GetSingleton()->SetActive(false);
         DetachDonor();
         AttachPuppet(nullptr);
         _baseline.reset();
         _donorFace.reset();
-        Session::GetSingleton().SetOrigPlayerVoiceType(nullptr);
+        Session::GetSingleton()->SetOrigPlayerVoiceType(nullptr);
         _donorQuestItems.clear();
         _donorFurniture = {};
         _leashQueued = false;
@@ -454,19 +444,11 @@ namespace InTheirShoes {
     void ImpersonationManager::OnPostLoadGame() {
         if (!IsActive()) return;
 
-        if (auto* donor = GetDonor()) {
-            // Reapply the donor's look captured at the start: the parked donor has no 3D to re-capture tints from.
-            if (_donorFace) {
-                SKSE::GetTaskInterface()->AddTask([face = *_donorFace]() {
-                    FaceManager::GetSingleton().ApplySnapshot(RE::PlayerCharacter::GetSingleton(), face);
-                });
-            } else {
-                SKSE::GetTaskInterface()->AddTask([donorHandle = donor->GetHandle()]() {
-                    if (auto d = donorHandle.get()) {
-                        FaceManager::GetSingleton().CopyAppearance(d.get(), RE::PlayerCharacter::GetSingleton());
-                    }
-                });
-            }
+        // Reapply the donor's look captured at the start: the parked donor has no 3D to re-capture tints from
+        if (_donorFace) {
+            SKSE::GetTaskInterface()->AddTask([face = *_donorFace]() {
+                FaceManager::ApplySnapshot(RE::PlayerCharacter::GetSingleton(), face);
+            });
         }
 
         // The puppet's base record is not saved, so its appearance must be reapplied every load

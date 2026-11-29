@@ -76,7 +76,6 @@ namespace InTheirShoes {
         auto* skills = a_player ? a_player->GetInfoRuntimeData().skills : nullptr;
         if (!base || !skills || !skills->data) return snapshot;
 
-        snapshot.recorded = true;
         snapshot.level = base->actorData.level;
         snapshot.perkPoints = a_player->GetGameStatsData().perkCount;
         snapshot.skills = *skills->data;
@@ -89,12 +88,12 @@ namespace InTheirShoes {
     void StatManager::RestoreProgress(RE::PlayerCharacter* a_player, const ProgressSnapshot& a_snapshot) {
         auto* base = a_player ? a_player->GetActorBase() : nullptr;
         auto* skills = a_player ? a_player->GetInfoRuntimeData().skills : nullptr;
-        if (!a_snapshot.recorded || !base || !skills || !skills->data) return;
+        if (a_snapshot.level == 0 || !base || !skills || !skills->data) return;
 
         // Perks bought with the session's level-ups. Collected first: RemovePerk changes addedPerks.
         std::vector<RE::BGSPerk*> added;
         for (const auto* rank : a_player->GetPlayerRuntimeData().addedPerks) {
-            if (rank && rank->perk && std::ranges::find(a_snapshot.perks, rank->perk->GetFormID()) == a_snapshot.perks.end()) {
+            if (rank && rank->perk && !std::ranges::contains(a_snapshot.perks, rank->perk->GetFormID())) {
                 added.push_back(rank->perk);
             }
         }

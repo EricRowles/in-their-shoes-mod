@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
     InTheirShoes
-    VERSION 0.7.0
+    VERSION 0.8.0
     LANGUAGES CXX
 )
 
@@ -22,17 +22,22 @@ add_library(${PROJECT_NAME} SHARED
     src/Forms.h
     src/Forms.cpp
     src/GameUtil.h
+    src/HookUtil.h
+    src/GameClock.h
+    src/PlayerBusy.h
+    src/PlayerBusy.cpp
+    src/PlayerMoveSpeed.h
+    src/PlayerMoveSpeed.cpp
     src/Session.h
     src/Settings.h
-    src/Singleton.h
     src/Lifecycle.h
     src/Lifecycle.cpp
     src/ActorHooks.h
     src/ActorHooks.cpp
     src/ConditionHooks.h
     src/ConditionHooks.cpp
-    src/CrimeManager.h
-    src/CrimeManager.cpp
+    src/SessionStash.h
+    src/SessionStash.cpp
     src/AliasSwapManager.h
     src/AliasSwapManager.cpp
     src/FaceManager.h
@@ -41,8 +46,6 @@ add_library(${PROJECT_NAME} SHARED
     src/InventoryManager.cpp
     src/StatManager.h
     src/StatManager.cpp
-    src/FactionManager.h
-    src/FactionManager.cpp
     src/IdleAIManager.h
     src/IdleAIManager.cpp
     src/DonorActivity.h
@@ -62,6 +65,8 @@ add_library(${PROJECT_NAME} SHARED
     src/Papyrus.cpp
     src/NativeRedirect.h
     src/NativeRedirect.cpp
+    src/ScriptEventFilter.h
+    src/ScriptEventFilter.cpp
     src/Serialization.h
     src/Serialization.cpp
     src/ImpersonationManager.h
