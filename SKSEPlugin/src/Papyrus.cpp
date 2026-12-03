@@ -2,6 +2,7 @@
 #include "Papyrus.h"
 #include "IdleAIManager.h"
 #include "DialogueManager.h"
+#include "DonorActivity.h"
 #include "GameUtil.h"
 #include "ImpersonationManager.h"
 #include "ScriptEventFilter.h"
@@ -143,6 +144,23 @@ namespace InTheirShoes::Papyrus {
             return ImpersonationManager::GetSingleton()->GetBaseline() ? "Not Found"sv : "None"sv;
         }
 
+        // The player takes over what the donor was doing (#48). A donor's sandbox activity resumes through idle AI on
+        // the same marker or seat, so a seated eater keeps eating: starting the package after the engine seated the
+        // player made it stand up. Otherwise the player takes the donor's furniture, or else runs its package.
+        std::int32_t TakeOverDonorActivity(RE::StaticFunctionTag*) {
+            auto& idleAI = *IdleAIManager::GetSingleton();
+            if (const auto resume = DonorActivity::Arm(); resume != DonorActivity::Resume::kNone) {
+                if (idleAI.StartNow()) return resume == DonorActivity::Resume::kFurniture ? 1 : 2;
+                DonorActivity::Clear();
+            }
+            if (ImpersonationManager::GetSingleton()->TakeDonorFurniture()) return 1;
+            return idleAI.StartNow() ? 2 : 0;
+        }
+
+        bool IsPlayerSettledInFurniture(RE::StaticFunctionTag*) {
+            return ImpersonationManager::IsPlayerSettledInFurniture();
+        }
+
         using VM = RE::BSScript::IVirtualMachine;
 
         // --- Script events ---
@@ -218,6 +236,8 @@ namespace InTheirShoes::Papyrus {
         a_vm->RegisterFunction("SetSetting", className, SetSetting);
         a_vm->RegisterFunction("OpenSelfDialogue", className, OpenSelfDialogue);
         a_vm->RegisterFunction("ValidateImpersonateTarget", className, ValidateImpersonateTarget);
+        a_vm->RegisterFunction("TakeOverDonorActivity", className, TakeOverDonorActivity);
+        a_vm->RegisterFunction("IsPlayerSettledInFurniture", className, IsPlayerSettledInFurniture);
         a_vm->RegisterFunction("GetPluginVersion", className, GetPluginVersion);
         a_vm->RegisterFunction("IsImpersonating", className, IsImpersonating);
         a_vm->RegisterFunction("GetDonor", className, GetDonor);

@@ -2,6 +2,7 @@
 #include "ImpersonationManager.h"
 #include "ActorHooks.h"
 #include "AliasSwapManager.h"
+#include "DonorActivity.h"
 #include "FaceManager.h"
 #include "Forms.h"
 #include "GameUtil.h"
@@ -21,6 +22,22 @@ namespace InTheirShoes {
             npc->SetDefaultOutfit(Forms::emptyOutfit);
             npc->SetSleepOutfit(Forms::emptyOutfit);
             SKSE::log::info("Gave unique donor {:08X} an empty outfit.", a_donor->GetFormID());
+        }
+
+        bool IsSittingOrSleeping(RE::SIT_SLEEP_STATE a_state) {
+            using enum RE::SIT_SLEEP_STATE;
+            return a_state == kWantToSit || a_state == kWaitingForSitAnim || a_state == kIsSitting ||
+                   a_state == kWantToSleep || a_state == kWaitingForSleepAnim || a_state == kIsSleeping;
+        }
+
+        // Makes a_actor leave its furniture at once, freeing it. Returns the furniture if a_actor was sitting or
+        // lying in it, or getting in (not getting up, and not riding, which uses the sitting state too).
+        RE::ObjectRefHandle LeaveFurniture(RE::Actor* a_actor) {
+            if (!IsInFurniture(a_actor)) return {};
+            const auto sitSleep = a_actor->AsActorState()->GetSitSleepState();
+            const auto furniture = a_actor->GetOccupiedFurniture();
+            a_actor->StopInteractingQuick(true);
+            return IsSittingOrSleeping(sitSleep) ? furniture : RE::ObjectRefHandle{};
         }
     }
 
@@ -114,6 +131,9 @@ namespace InTheirShoes {
             return "Cannot impersonate while transformed."sv;
         }
 
+        // The player is about to be moved to the donor's spot; one still in furniture couldn't take the donor's (#48)
+        LeaveFurniture(player);
+
         if (IsActive()) {
             // Donor-to-donor switch: hand the current state back to the old donor, who takes the player's place
             // (the quest script then moves the player to the new donor's spot)
@@ -148,12 +168,40 @@ namespace InTheirShoes {
         InventoryManager::CopyDonorSpells(a_donor, player);
         InventoryManager::TransferAllItems(a_donor, player, _donorQuestItems);
 
+        // What the donor was doing, for the player to take over (TakeOverDonorActivity): its sandbox activity, read
+        // while it still runs its package, and its furniture, freed for the player once it is at the donor's spot
+        DonorActivity::Capture(a_donor);
+        _donorFurniture = LeaveFurniture(a_donor);
         if (auto marker = _storageMarker.get()) {
             a_donor->MoveTo(marker.get());
         }
 
         BeginSession(a_donor);
         return ""sv;
+    }
+
+    bool ImpersonationManager::TakeDonorFurniture() {
+        const auto furniture = std::exchange(_donorFurniture, {}).get();
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!furniture || !player || !IsActive()) return false;
+
+        // How TESFurniture::Activate (AE 17420) seats the player: it gives the player a created package that uses
+        // the furniture, as an NPC's would. Activate first sends beds to the sleep menu and crafting stations to
+        // theirs; calling this directly skips the sleep menu (a crafting station still opens its menu once the
+        // player is in). Fails if the furniture has no free marker or the player is already getting into furniture.
+        using UseFurniture_t = bool(RE::PlayerCharacter*, RE::TESObjectREFR*);
+        static REL::Relocation<UseFurniture_t> useFurniture{ REL::RelocationID(39411, 40486) };
+        const bool entering = useFurniture(player, furniture.get());
+        SKSE::log::info("Player {} the donor's furniture {:08X}", entering ? "is getting into" : "couldn't get into",
+            furniture->GetFormID());
+        return entering;
+    }
+
+    bool ImpersonationManager::IsPlayerSettledInFurniture() {
+        using enum RE::SIT_SLEEP_STATE;
+        const auto* state = GetPlayer() ? GetPlayer()->AsActorState() : nullptr;
+        const auto sitSleep = state ? state->GetSitSleepState() : kNormal;
+        return sitSleep == kIsSitting || sitSleep == kIsSleeping;
     }
 
     std::string_view ImpersonationManager::Revert() {
@@ -387,6 +435,7 @@ namespace InTheirShoes {
         _donorFace.reset();
         Session::GetSingleton()->SetOrigPlayerVoiceType(nullptr);
         _donorQuestItems.clear();
+        _donorFurniture = {};
         _leashQueued = false;
         _puppetRefresh = PuppetRefresh::kNone;
     }

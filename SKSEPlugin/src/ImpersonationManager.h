@@ -41,6 +41,11 @@ namespace InTheirShoes {
         // Starts impersonating a_donor, or switches to it if already impersonating someone else.
         // Moves the donor to the storage marker; the caller positions the puppet beforehand.
         std::string_view Impersonate(RE::Actor* a_donor, RE::Actor* a_puppet);
+        // Puts the player in the furniture (chair, bed, crafting station...) the donor was using when Impersonate
+        // parked it (#48). The caller moves the player to the donor's spot first. Whether the player is getting in.
+        bool TakeDonorFurniture();
+        // Whether the player is sitting or lying in furniture, past the enter animation
+        static bool IsPlayerSettledInFurniture();
 
         // Ends impersonation: the donor gets the player's current items/spells/stats, and the
         // player gets their baseline back. The caller moves the actors afterwards.
@@ -102,6 +107,8 @@ namespace InTheirShoes {
         std::optional<Baseline> _baseline;
         std::optional<FaceSnapshot> _donorFace;
         std::unordered_set<RE::FormID> _donorQuestItems;
+        // Furniture the donor left for the player during Impersonate, until TakeDonorFurniture
+        RE::ObjectRefHandle _donorFurniture;
     };
 
 }

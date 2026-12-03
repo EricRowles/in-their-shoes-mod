@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <span>
 #include <string>
 
 namespace InTheirShoes {
@@ -23,6 +24,8 @@ namespace InTheirShoes {
 
     // How often the donor's packages are synced to the player while idle AI runs
     constexpr float kPackageSyncSeconds = 1.5f;
+    // How long StartNow waits for nothing to block idle AI before it gives up
+    constexpr float kStartNowSeconds = 5.0f;
 
     namespace {
         // Procedures are told apart by vtable (CommonLib has no class for BGSProcedureForceGreet or
@@ -160,6 +163,33 @@ namespace InTheirShoes {
             }
             return name;
         }
+
+        using UserEvent = RE::BSFixedString RE::UserEvents::*;
+        constexpr std::array<UserEvent, 4> kMoveEvents = {
+            &RE::UserEvents::forward, &RE::UserEvents::back, &RE::UserEvents::strafeLeft, &RE::UserEvents::strafeRight,
+        };
+
+        // Whether a_event, in gameplay, presses one of a_events or moves the left stick (Move; the right stick, like
+        // the mouse, only moves the camera)
+        bool IsGameplayInput(const RE::InputEvent* a_event, std::span<const UserEvent> a_events) {
+            auto* userEvents = RE::UserEvents::GetSingleton();
+            if (!userEvents || !InGameplayContext()) return false;
+
+            switch (a_event->GetEventType()) {
+                case RE::INPUT_EVENT_TYPE::kButton: {
+                    const auto* button = static_cast<const RE::ButtonEvent*>(a_event);
+                    if (!button->IsPressed()) return false;
+                    const auto name = UserEventName(button);
+                    return std::ranges::any_of(a_events, [&](auto a_member) { return name == userEvents->*a_member; });
+                }
+                case RE::INPUT_EVENT_TYPE::kThumbstick: {
+                    const auto* stick = static_cast<const RE::ThumbstickEvent*>(a_event);
+                    return stick->IsLeft() && (std::abs(stick->xValue) > 0.25f || std::abs(stick->yValue) > 0.25f);
+                }
+                default:
+                    return false;
+            }
+        }
     }
 
     void IdleAIManager::Initialize() {
@@ -279,7 +309,11 @@ namespace InTheirShoes {
         }
 
         _idleSeconds += GameClock::FrameSeconds();
-        if (_idleSeconds >= Settings::GetSingleton()->GetIdleTimeout()) {
+        if (_startNowUntil && GameClock::Now() < *_startNowUntil) {
+            SKSE::log::info("Taking over the donor's activity: idle AI engages without waiting");
+            Engage(a_player);
+        } else if (_idleSeconds >= Settings::GetSingleton()->GetIdleTimeout()) {
+            SKSE::log::info("Player idle timeout reached");
             Engage(a_player);
         }
     }
@@ -308,6 +342,11 @@ namespace InTheirShoes {
             _idleSeconds = 0.0f;
             Disengage(a_player, StopReason::kSessionChanged);
             ClearPlayerPackages();
+            _startNowUntil.reset();
+        }
+        // After the session change: Impersonate posts that, then TakeOverDonorActivity posts this
+        if (requests & kStartNow) {
+            _startNowUntil = GameClock::Now() + kStartNowSeconds;
         }
         if (requests & kSelfDialogueEnded) {
             HandleSelfDialogueEnded();
@@ -320,8 +359,12 @@ namespace InTheirShoes {
         if ((requests & kToggleRun) && IsRunning()) {
             PlayerMoveSpeed::ToggleAlwaysRun(a_player);
         }
+        if (requests & kMoveInput) {
+            EndPlayerIdleOnMove(a_player);
+        }
         if (requests & kActionInput) {
             _idleSeconds = 0.0f;
+            _startNowUntil.reset();
             Disengage(a_player, StopReason::kInput);
         }
     }
@@ -349,6 +392,7 @@ namespace InTheirShoes {
 
     void IdleAIManager::Engage(RE::PlayerCharacter* a_player) {
         _running = true;
+        _startNowUntil.reset();
         _greetAttemptPackage = 0;
         _loggedPackage.Reset();
         _scenePackagesRunning = false;
@@ -371,7 +415,7 @@ namespace InTheirShoes {
         // Before the package starts, so its first path already has the player's walk/run setting (#49)
         PlayerMoveSpeed::Apply(a_player);
         a_player->EvaluatePackage(true, true);
-        SKSE::log::info("Player idle timeout reached: idle AI drives the player");
+        SKSE::log::info("Idle AI drives the player");
     }
 
     void IdleAIManager::Disengage(RE::PlayerCharacter* a_player, StopReason a_reason) {
@@ -405,9 +449,11 @@ namespace InTheirShoes {
         if (!IsRunning() || GameClock::SecondsSince(_aiStartTime) < 1.0f) return;
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* pkg = player ? player->GetCurrentPackage() : nullptr;
-        if (!_loggedPackage.Changed(pkg)) return;
+        // The target changes too when a sandbox moves on to another marker or piece of furniture
+        auto* target = GetPackageTarget(player);
+        if (!_loggedPackage.Changed({ pkg, target })) return;
         if (pkg) {
-            SKSE::log::info("Player is running package {:08X}", pkg->GetFormID());
+            SKSE::log::info("Player is running package {:08X} on {}", pkg->GetFormID(), DescribeRef(target));
         } else {
             SKSE::log::info("Player has no current package");
         }
@@ -473,31 +519,13 @@ namespace InTheirShoes {
         // a weapon, activating, jumping, sneaking, shouting. Menu keys, hotkeys, the camera, Run/Sprint and keys
         // with no gameplay event (Alt, Tab) don't, so the player can manage equipment while idle AI walks.
         // Toggle Always Run switches its speed instead (#49).
-        static constexpr std::array kActionEvents = {
+        static constexpr std::array<UserEvent, 12> kActionEvents = {
             &RE::UserEvents::forward, &RE::UserEvents::back, &RE::UserEvents::strafeLeft, &RE::UserEvents::strafeRight,
             &RE::UserEvents::autoMove, &RE::UserEvents::activate, &RE::UserEvents::leftAttack,
             &RE::UserEvents::rightAttack, &RE::UserEvents::readyWeapon, &RE::UserEvents::jump, &RE::UserEvents::sneak,
             &RE::UserEvents::shout,
         };
-
-        auto* userEvents = RE::UserEvents::GetSingleton();
-        if (!userEvents || !InGameplayContext()) return false;
-
-        switch (a_event->GetEventType()) {
-            case RE::INPUT_EVENT_TYPE::kButton: {
-                const auto* button = static_cast<const RE::ButtonEvent*>(a_event);
-                if (!button->IsPressed()) return false;
-                const auto name = UserEventName(button);
-                return std::ranges::any_of(kActionEvents, [&](auto a_member) { return name == userEvents->*a_member; });
-            }
-            case RE::INPUT_EVENT_TYPE::kThumbstick: {
-                // The left stick moves (Move); the right stick, like the mouse, only moves the camera
-                const auto* stick = static_cast<const RE::ThumbstickEvent*>(a_event);
-                return stick->IsLeft() && (std::abs(stick->xValue) > 0.25f || std::abs(stick->yValue) > 0.25f);
-            }
-            default:
-                return false;
-        }
+        return IsGameplayInput(a_event, kActionEvents);
     }
 
     bool IdleAIManager::IsToggleRunInput(const RE::InputEvent* a_event) {
@@ -505,6 +533,22 @@ namespace InTheirShoes {
         const auto* button = static_cast<const RE::ButtonEvent*>(a_event);
         auto* userEvents = RE::UserEvents::GetSingleton();
         return button->IsDown() && userEvents && InGameplayContext() && UserEventName(button) == userEvents->toggleRun;
+    }
+
+    bool IdleAIManager::IsMovementInput(const RE::InputEvent* a_event) {
+        return IsGameplayInput(a_event, kMoveEvents);
+    }
+
+    void IdleAIManager::EndPlayerIdleOnMove(RE::PlayerCharacter* a_player) {
+        // A looping idle (one the player took over from the donor, or one idle AI started, like sweeping) ignores
+        // movement, so moving ends it as getting up ends furniture (#48). AIProcess::StopCurrentIdle didn't end
+        // sweeping; forcing the graph's default state does, as drawing a weapon did.
+        static const RE::BSFixedString forceDefaultState{ "IdleForceDefaultState" };
+        if (!Session::GetSingleton()->IsActive() || a_player->IsInCombat() || !IsPlayingIdle(a_player)) return;
+        if (_lastIdleStopTime && GameClock::SecondsSince(*_lastIdleStopTime) < 1.0f) return;
+        _lastIdleStopTime = GameClock::Now();
+        a_player->NotifyAnimationGraph(forceDefaultState);
+        SKSE::log::info("Movement input: ended the player's idle");
     }
 
     RE::BSEventNotifyControl IdleAIManager::ProcessEvent(
@@ -515,6 +559,9 @@ namespace InTheirShoes {
         }
         // Runs on input threads, concurrently with Update, so it only posts the request (#45)
         for (auto* event = *a_event; event; event = event->next) {
+            if (IsMovementInput(event)) {
+                Post(kMoveInput);
+            }
             if (IsActionInput(event)) {
                 Post(kActionInput);
                 break;
@@ -529,6 +576,18 @@ namespace InTheirShoes {
     void IdleAIManager::OnImpersonationChanged() {
         Post(kSessionChanged);
         SKSE::log::info("Idle AI: impersonation active = {}", Session::GetSingleton()->IsActive());
+    }
+
+    bool IdleAIManager::StartNow() {
+        // The donor's current package is the activity (an idle marker's sweeping, a mod's drink carrying), and its
+        // props come with its animations; the donor's idle form isn't recorded, so it can't be played alone
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!player || player->IsInCombat() || !Settings::GetSingleton()->IsIdleAIEnabled() ||
+            !Session::GetSingleton()->IsActive()) {
+            return false;
+        }
+        Post(kStartNow);
+        return true;
     }
 
     void IdleAIManager::RetargetAliasPackagesToPuppet() {
@@ -601,6 +660,8 @@ namespace InTheirShoes {
         _idleSeconds = 0.0f;
         _scenePackagesRunning = false;
         _loggedPackage.Reset();
+        _startNowUntil.reset();
+        _lastIdleStopTime.reset();
         ClearPlayerPackages();
         _appliedAliasID = -1;
         _greetAttemptPackage = 0;

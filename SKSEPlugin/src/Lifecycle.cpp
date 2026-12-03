@@ -4,6 +4,7 @@
 #include "AliasSwapManager.h"
 #include "ConditionHooks.h"
 #include "DialogueManager.h"
+#include "DonorActivity.h"
 #include "GameClock.h"
 #include "Forms.h"
 #include "IdleAIManager.h"
@@ -32,6 +33,7 @@ namespace InTheirShoes::Lifecycle {
 
         Forms::Resolve();
         DialogueManager::GetSingleton()->Initialize();
+        DonorActivity::Install();
         AliasSwapManager::GetSingleton()->Initialize();
         ActorHooks::Install();
         ConditionHooks::Install();
@@ -59,6 +61,7 @@ namespace InTheirShoes::Lifecycle {
         DialogueManager::GetSingleton()->Clear();
         PlayerVoice::GetSingleton()->Clear();
         IdleChatter::GetSingleton()->Clear();
+        DonorActivity::Clear();
         PackageRetarget::GetSingleton()->RestoreAll();
         // A save without settings (a new game) gets the defaults
         Settings::GetSingleton()->Reset();

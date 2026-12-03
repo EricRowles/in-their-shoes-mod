@@ -28,6 +28,15 @@ Bool Function OpenSelfDialogue(Actor a_speaker = None) Global Native
 ; Whether the player is transformed is checked by Impersonate.
 String Function ValidateImpersonateTarget(Actor a_target) Global Native
 
+; The player takes over what the donor was doing when Impersonate parked it. Call after moving the player to the
+; donor's spot. Returns 0 = nothing, 1 = the player is getting into the donor's furniture (chair, bed, crafting
+; station...; wait for IsPlayerSettledInFurniture), 2 = idle AI started at once, so the player carries on with the
+; donor's package (sweeping on the same marker, carrying drinks...).
+Int Function TakeOverDonorActivity() Global Native
+
+; Whether the player is sitting or lying in furniture, past the enter animation
+Bool Function IsPlayerSettledInFurniture() Global Native
+
 ; Whether the player is impersonating. The plugin owns this answer; ITS_QuestScript keeps its aliases in line with it.
 Bool Function IsImpersonating() Global Native
 

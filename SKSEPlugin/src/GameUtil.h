@@ -73,4 +73,34 @@ namespace InTheirShoes {
         return packages;
     }
 
+    // Sitting, sleeping, using a crafting station, or getting in or out of one (not riding, which uses the sitting
+    // state too)
+    inline bool IsInFurniture(const RE::Actor* a_actor) {
+        const auto* state = a_actor ? a_actor->AsActorState() : nullptr;
+        return state && state->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal && !a_actor->IsOnMount();
+    }
+
+    // Whether a_actor is playing an idle (sweeping, drinking, leaning...) outside furniture. Idles hand movement to
+    // the animation (bAnimationDriven); furniture and mounts do too, so they're excluded.
+    inline bool IsPlayingIdle(const RE::Actor* a_actor) {
+        static const RE::BSFixedString animationDriven{ "bAnimationDriven" };
+        bool driven = false;
+        return a_actor && !IsInFurniture(a_actor) && !a_actor->IsOnMount() &&
+               a_actor->GetGraphVariableBool(animationDriven, driven) && driven;
+    }
+
+    // The reference a_actor's running package is acting on (for a sandbox, the marker or furniture it is using)
+    inline RE::TESObjectREFR* GetPackageTarget(const RE::Actor* a_actor) {
+        auto* process = a_actor ? a_actor->GetActorRuntimeData().currentProcess : nullptr;
+        return process ? process->currentPackage.target.get().get() : nullptr;
+    }
+
+    // "XXXXXXXX (base XXXXXXXX)" for logging a reference, or "none"
+    inline std::string DescribeRef(const RE::TESObjectREFR* a_ref) {
+        if (!a_ref) return "none";
+        const auto* base = a_ref->GetBaseObject();
+        return fmt::format("{:08X} (base {:08X}, type {})", a_ref->GetFormID(), base ? base->GetFormID() : 0,
+            base ? RE::FormTypeToString(base->GetFormType()) : "?"sv);
+    }
+
 }

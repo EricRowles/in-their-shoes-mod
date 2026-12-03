@@ -4,6 +4,7 @@
 #include "PlayerBusy.h"
 #include <atomic>
 #include <cstdint>
+#include <optional>
 
 namespace InTheirShoes {
 
@@ -33,6 +34,10 @@ namespace InTheirShoes {
         // ITS_PackageManager's alias n - 1 while idle AI runs, whose package outranks the donor's (its quests' too)
         void OnIdlePackageChanged();
         void OnPostLoadGame();
+        // Engages idle AI on the next frame nothing blocks it, rather than after the idle timeout, so the player
+        // carries on with the donor's package (sweeping, carrying drinks) when impersonation starts (#48). Whether
+        // idle AI will run: it is on and the player is impersonating.
+        bool StartNow();
 
         // Main thread only: self-dialogue is opening, so idle AI stops now rather than next frame
         void StopForSelfDialogue();
@@ -66,6 +71,8 @@ namespace InTheirShoes {
             kPostLoad = 1 << 3,
             kSelfDialogueEnded = 1 << 4,
             kToggleRun = 1 << 5,
+            kStartNow = 1 << 6,
+            kMoveInput = 1 << 7,
         };
         void Post(Request a_request) { _requests.fetch_or(a_request, std::memory_order_acq_rel); }
         void HandleRequests(RE::PlayerCharacter* a_player);
@@ -78,6 +85,10 @@ namespace InTheirShoes {
         static bool IsActionInput(const RE::InputEvent* a_event);
         // Whether a_event is a press of Toggle Always Run in gameplay
         static bool IsToggleRunInput(const RE::InputEvent* a_event);
+        // Whether a_event is a move key or the left stick, in gameplay
+        static bool IsMovementInput(const RE::InputEvent* a_event);
+        // Movement ends a looping idle the player is playing (sweeping); see the definition
+        void EndPlayerIdleOnMove(RE::PlayerCharacter* a_player);
 
         void Engage(RE::PlayerCharacter* a_player);
         void Disengage(RE::PlayerCharacter* a_player, StopReason a_reason);
@@ -129,9 +140,14 @@ namespace InTheirShoes {
         // The ForceGreet package whose arrival opened the current self-dialogue
         RE::FormID _greetingPackage{ 0 };
         RE::FormID _greetedScene{ 0 };
-        LogOnChange<RE::TESPackage*> _loggedPackage;
+        // The running package and what it acts on (compared only, never dereferenced)
+        LogOnChange<std::pair<RE::TESPackage*, RE::TESObjectREFR*>> _loggedPackage;
         GameClock::TimePoint _aiStartTime{};
         GameClock::TimePoint _lastPackageSyncTime{};
+        // StartNow asked for idle AI to engage before this time, without waiting out the idle timeout
+        std::optional<GameClock::TimePoint> _startNowUntil;
+        // When movement last ended the player's idle; held keys repeat, and the graph stays animation-driven a moment
+        std::optional<GameClock::TimePoint> _lastIdleStopTime;
 
         // A scene phase: the scene's form ID and its phase index
         struct ScenePhase {

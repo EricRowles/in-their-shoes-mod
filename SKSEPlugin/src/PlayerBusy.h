@@ -46,8 +46,4 @@ namespace InTheirShoes {
     // aiControlledPackage), or the engine walking the player to or from a position, such as furniture
     bool IsPlayerAIControlled(RE::PlayerCharacter* a_player);
 
-    // Sitting, sleeping, or using a crafting station, or getting in or out of one (not riding, which uses the
-    // sitting state too)
-    bool IsInFurniture(RE::PlayerCharacter* a_player);
-
 }

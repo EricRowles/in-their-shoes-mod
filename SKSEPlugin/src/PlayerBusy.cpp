@@ -80,9 +80,4 @@ namespace InTheirShoes {
         return flags.aiControlledPackage || flags.aiControlledToPos || flags.aiControlledFromPos;
     }
 
-    bool IsInFurniture(RE::PlayerCharacter* a_player) {
-        const auto* state = a_player->AsActorState();
-        return state && state->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal && !a_player->IsOnMount();
-    }
-
 }
