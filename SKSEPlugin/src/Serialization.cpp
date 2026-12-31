@@ -33,11 +33,9 @@ namespace InTheirShoes::Serialization {
                    a_ar.Raw(a_face.parts) &&
                    a_ar.List(a_face.headParts, [](auto& a_itemAr, auto& a_part) { return a_itemAr.Form(a_part); },
                        [](const RE::BGSHeadPart* a_part) { return a_part != nullptr; }) &&
-                   a_ar.Raw(a_face.hasHairTintColor) &&
-                   a_ar.Raw(a_face.hairTintColor) &&
+                   a_ar.Optional(a_face.hairTint) &&
                    RawList(a_ar, a_face.tintLayers) &&
-                   a_ar.Raw(a_face.hasSkinTintColor) &&
-                   a_ar.Raw(a_face.skinTintColor) &&
+                   a_ar.Optional(a_face.skinTint) &&
                    a_ar.String(a_face.fullName, kMaxStringLength) &&
                    a_ar.Form(a_face.faceDetails) &&
                    a_ar.Form(a_face.skin) &&
@@ -180,6 +178,7 @@ namespace InTheirShoes::Serialization {
                         LoadRecord(version, kBaselineVersion, "Dragonborn baseline"sv, [&] {
                             Baseline baseline;
                             if (!BaselineFields(reader, baseline)) return false;
+                            FaceManager::ResolveSkinTint(baseline.face);
                             mgr.SetBaseline(std::move(baseline));
                             return true;
                         });
@@ -212,6 +211,7 @@ namespace InTheirShoes::Serialization {
                         LoadRecord(version, kDonorFaceVersion, "donor appearance"sv, [&] {
                             FaceSnapshot donorFace;
                             if (!FaceFields(reader, donorFace)) return false;
+                            FaceManager::ResolveSkinTint(donorFace);
                             mgr.SetDonorFace(std::move(donorFace));
                             return true;
                         });

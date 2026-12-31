@@ -338,7 +338,7 @@ namespace InTheirShoes {
         if (_baseline) {
             // The puppet's 3D may still be loading, and a reset before it attaches is lost: reapply when it is
             _reapplyPuppetLook = true;
-            FaceManager::ApplySnapshot(a_puppet, _baseline->face, true, true);
+            FaceManager::ApplySnapshot(a_puppet, _baseline->face, true);
         }
         ApplyPuppetFollowState(a_puppet);
         a_puppet->AllowPCDialogue(true);
@@ -377,7 +377,7 @@ namespace InTheirShoes {
         if (puppet && _baseline && !puppet->Is3DLoaded()) return;
         _reapplyPuppetLook = false;
         if (!puppet || !_baseline) return;
-        FaceManager::ApplySnapshot(puppet, _baseline->face, true, true);
+        FaceManager::ApplySnapshot(puppet, _baseline->face, true);
         SKSE::log::info("Reapplied Dragonborn appearance to puppet {:08X} after its 3D loaded.", puppet->GetFormID());
     }
 
@@ -450,7 +450,7 @@ namespace InTheirShoes {
         // Put the in-memory player record back before another save loads over it
         if (_baseline) {
             if (auto* player = RE::PlayerCharacter::GetSingleton(); player && player->GetActorBase()) {
-                FaceManager::ApplySnapshot(player, _baseline->face, false);
+                FaceManager::ApplyRecord(player, _baseline->face);
             }
         }
 

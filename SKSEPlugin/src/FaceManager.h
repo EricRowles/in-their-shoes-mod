@@ -36,13 +36,10 @@ namespace InTheirShoes {
         // record's layers, as layers for the puppet's record (#57)
         std::vector<RE::TESNPC::Layer> playerTintLayers;
 
-        // 3D Rendered Hair Tint Color
-        RE::NiColor hairTintColor{ 0.0f, 0.0f, 0.0f };
-        bool hasHairTintColor{ false };
-
-        // 3D Rendered Skin Tint Color
-        RE::NiColor skinTintColor{ 0.0f, 0.0f, 0.0f };
-        bool hasSkinTintColor{ false };
+        // The rendered hair tint, if the 3D was loaded
+        std::optional<RE::NiColor> hairTint;
+        // The skin tint to show (ResolveSkinTint)
+        std::optional<RE::NiColor> skinTint;
 
         // RaceMenu's own data (RaceMenu::CapturePreset); empty without RaceMenu
         std::string raceMenuPreset;
@@ -53,8 +50,16 @@ namespace InTheirShoes {
         // Empty if the actor has no NPC base record
         std::optional<FaceSnapshot> CaptureSnapshot(RE::Actor* a_actor);
 
+        // Without a rendered skin tint, uses the body tint, else the race's skin tone. CaptureSnapshot does this; saves
+        // from v0.8.0 can hold a snapshot without one.
+        void ResolveSkinTint(FaceSnapshot& a_snapshot);
+
+        // Gives the actor the snapshot's look and rebuilds its 3D.
         // a_asPuppet: the puppet gets the Dragonborn's look but no voice type or face template of its own
-        bool ApplySnapshot(RE::Actor* a_targetActor, const FaceSnapshot& a_snapshot, bool a_update3D = true, bool a_asPuppet = false);
+        void ApplySnapshot(RE::Actor* a_actor, const FaceSnapshot& a_snapshot, bool a_asPuppet = false);
+
+        // Puts the snapshot in the actor's records only, for an actor about to be replaced by a save's
+        void ApplyRecord(RE::Actor* a_actor, const FaceSnapshot& a_snapshot);
 
         // Puts back only the snapshot's skin and hair colors, on the actor's current 3D
         void ReapplyTints(RE::Actor* a_actor, const FaceSnapshot& a_snapshot);

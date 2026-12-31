@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -36,6 +37,10 @@ namespace InTheirShoes::Serialization {
         // Saved as a Saved, whatever the value's type
         template <RawData Saved, class T>
         bool RawAs(const T& a_value) { return Raw(static_cast<Saved>(a_value)); }
+
+        // Whether there is a value, then the value (zeroed without one)
+        template <RawData T>
+        bool Optional(const std::optional<T>& a_value) { return Raw(a_value.has_value()) && Raw(a_value.value_or(T{})); }
 
         bool FormID(RE::FormID a_id) { return Raw(a_id); }
         bool Form(const RE::TESForm* a_form) { return FormID(a_form ? a_form->GetFormID() : RE::FormID{ 0 }); }
@@ -75,6 +80,15 @@ namespace InTheirShoes::Serialization {
             Saved saved{};
             if (!Raw(saved)) return false;
             a_out = static_cast<T>(saved);
+            return true;
+        }
+
+        template <RawData T>
+        bool Optional(std::optional<T>& a_out) {
+            bool hasValue = false;
+            T value{};
+            if (!Raw(hasValue) || !Raw(value)) return false;
+            a_out = hasValue ? std::optional{ value } : std::nullopt;
             return true;
         }
 

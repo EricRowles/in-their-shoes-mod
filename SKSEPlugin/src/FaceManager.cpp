@@ -119,30 +119,23 @@ namespace InTheirShoes {
             }
         }
 
-        // The skin tint to apply: the rendered one if captured, else the body tint, else the race's skin tone layer
-        std::optional<RE::NiColor> ResolveSkinTint(const FaceSnapshot& a_snapshot) {
-            if (a_snapshot.hasSkinTintColor) {
-                return a_snapshot.skinTintColor;
-            }
-            if (!IsBlack(a_snapshot.bodyTintColor)) {
-                return RE::NiColor(a_snapshot.bodyTintColor);
-            }
-            if (auto tone = FindRaceSkinTone(a_snapshot.race, a_snapshot.sex, a_snapshot.tintLayers)) {
-                return RE::NiColor(*tone);
-            }
-            return std::nullopt;
-        }
-
         // Sets the record's skin and hair colors (and the player's skin tone mask, which must match them)
-        void ApplyTintColors(RE::Actor* a_actor, RE::TESNPC* a_npc, const FaceSnapshot& a_snapshot, const std::optional<RE::NiColor>& a_skinTint) {
+        void SetTintColors(RE::Actor* a_actor, RE::TESNPC* a_npc, const FaceSnapshot& a_snapshot) {
             a_npc->bodyTintColor = a_snapshot.bodyTintColor;
-            if (a_skinTint) {
-                SetRGB(a_npc->bodyTintColor, *a_skinTint);
+            if (a_snapshot.skinTint) {
+                SetRGB(a_npc->bodyTintColor, *a_snapshot.skinTint);
             }
             a_npc->SetHairColor(a_snapshot.hairColor);
             if (a_actor->IsPlayerRef()) {
                 SetPlayerSkinTone(RE::PlayerCharacter::GetSingleton(), a_npc->bodyTintColor);
             }
+        }
+
+        // Shows the record's skin and hair colors on the current 3D
+        void Update3DTints(RE::Actor* a_actor, const FaceSnapshot& a_snapshot) {
+            a_actor->UpdateHairColor();
+            a_actor->UpdateSkinColor();
+            Apply3DShaderTints(a_actor, a_snapshot.hairTint, a_snapshot.skinTint);
         }
 
         // The player's tint masks as an NPC's tint layers for its race. The engine makes masks from layers the same way
@@ -177,24 +170,94 @@ namespace InTheirShoes {
             return layers;
         }
 
-        void FreeTintLayers(RE::TESNPC* a_npc) {
-            if (!a_npc->tintLayers) return;
-            for (auto* layer : *a_npc->tintLayers) {
-                if (layer) {
-                    RE::free(layer);
+        // The race, face template, name and sex: what RaceMenu's data is applied for
+        void SetIdentity(RE::Actor* a_actor, RE::TESNPC* a_npc, const FaceSnapshot& a_snapshot, bool a_asPuppet) {
+            if (a_snapshot.race) {
+                a_npc->race = a_snapshot.race;
+                a_npc->originalRace = a_snapshot.race;
+                a_actor->GetActorRuntimeData().race = a_snapshot.race;
+            }
+            a_npc->skin = a_snapshot.skin;
+            a_npc->farSkin = a_snapshot.farSkin;
+            const bool hasFaceNPC = !a_asPuppet && a_snapshot.faceNPC != a_npc && !Forms::IsPlayerBase(a_snapshot.faceNPC);
+            a_npc->faceNPC = hasFaceNPC ? a_snapshot.faceNPC : nullptr;
+
+            if (!a_snapshot.fullName.empty()) {
+                a_npc->fullName = a_snapshot.fullName;
+                a_actor->SetDisplayName(a_snapshot.fullName, false);
+            }
+            if (a_snapshot.sex == RE::SEX::kFemale) {
+                a_npc->actorData.actorBaseFlags.set(RE::ACTOR_BASE_DATA::Flag::kFemale);
+            } else {
+                a_npc->actorData.actorBaseFlags.reset(RE::ACTOR_BASE_DATA::Flag::kFemale);
+            }
+        }
+
+        void SetHeadParts(RE::TESNPC* a_npc, const std::vector<RE::BGSHeadPart*>& a_parts) {
+            if (a_npc->headParts) {
+                RE::free(a_npc->headParts);
+                a_npc->headParts = nullptr;
+                a_npc->numHeadParts = 0;
+            }
+            if (a_parts.empty()) return;
+            if (auto* parts = RE::calloc<RE::BGSHeadPart*>(a_parts.size())) {
+                std::ranges::copy(a_parts, parts);
+                a_npc->headParts = parts;
+                a_npc->numHeadParts = static_cast<std::int8_t>(a_parts.size());
+            }
+        }
+
+        void SetTintLayers(RE::TESNPC* a_npc, const std::vector<RE::TESNPC::Layer>& a_layers) {
+            if (!a_layers.empty() && !a_npc->tintLayers) {
+                if (auto* raw = RE::calloc<RE::BSTArray<RE::TESNPC::Layer*>>(1)) {
+                    a_npc->tintLayers = new (raw) RE::BSTArray<RE::TESNPC::Layer*>();
                 }
             }
+            if (!a_npc->tintLayers) return;
+            for (auto* layer : *a_npc->tintLayers) {
+                if (layer) RE::free(layer);
+            }
             a_npc->tintLayers->clear();
+            for (const auto& layer : a_layers) {
+                if (auto* newLayer = RE::calloc<RE::TESNPC::Layer>(1)) {
+                    *newLayer = layer;
+                    a_npc->tintLayers->push_back(newLayer);
+                }
+            }
+        }
+
+        // The rest of the record
+        void SetFeatures(RE::Actor* a_actor, RE::TESNPC* a_npc, const FaceSnapshot& a_snapshot, bool a_asPuppet) {
+            a_npc->voiceType = a_asPuppet ? nullptr : a_snapshot.voiceType;
+            a_npc->height = a_snapshot.height;
+            a_npc->weight = a_snapshot.weight;
+            a_npc->SetFaceTexture(a_snapshot.faceDetails);
+            if (!a_npc->faceData) {
+                a_npc->faceData = RE::calloc<RE::TESNPC::FaceData>(1);  // zeroed
+            }
+            if (a_npc->faceData) {
+                std::ranges::copy(a_snapshot.morphs, a_npc->faceData->morphs);
+                std::ranges::copy(a_snapshot.parts, a_npc->faceData->parts);
+            }
+            SetHeadParts(a_npc, a_snapshot.headParts);
+            SetTintLayers(a_npc, a_asPuppet && !a_snapshot.playerTintLayers.empty() ? a_snapshot.playerTintLayers : a_snapshot.tintLayers);
+            SetTintColors(a_actor, a_npc, a_snapshot);  // after the tint layers
+        }
+
+    }
+
+    void FaceManager::ResolveSkinTint(FaceSnapshot& a_snapshot) {
+        if (a_snapshot.skinTint) return;
+        if (!IsBlack(a_snapshot.bodyTintColor)) {
+            a_snapshot.skinTint = RE::NiColor(a_snapshot.bodyTintColor);
+        } else if (auto tone = FindRaceSkinTone(a_snapshot.race, a_snapshot.sex, a_snapshot.tintLayers)) {
+            // Common on vanilla NPCs
+            a_snapshot.skinTint = RE::NiColor(*tone);
         }
     }
 
     std::optional<FaceSnapshot> FaceManager::CaptureSnapshot(RE::Actor* a_actor) {
-        if (!a_actor) return std::nullopt;
-
-        auto* base = a_actor->GetActorBase();
-        if (!base) return std::nullopt;
-
-        auto* npc = skyrim_cast<RE::TESNPC*>(base);
+        auto* npc = a_actor ? a_actor->GetActorBase() : nullptr;
         if (!npc) return std::nullopt;
 
         FaceSnapshot snapshot;
@@ -233,15 +296,6 @@ namespace InTheirShoes {
             snapshot.playerTintLayers = CapturePlayerTintLayers(RE::PlayerCharacter::GetSingleton(), snapshot.race, snapshot.sex);
         }
 
-        // Resolve skin tone from race tint assets if bodyTintColor is uninitialized (common on vanilla NPCs)
-        if (IsBlack(snapshot.bodyTintColor)) {
-            if (auto tone = FindRaceSkinTone(a_actor->GetRace(), snapshot.sex, snapshot.tintLayers)) {
-                SetRGB(snapshot.bodyTintColor, *tone);
-                snapshot.skinTintColor = RE::NiColor(*tone);
-                snapshot.hasSkinTintColor = true;
-            }
-        }
-
         snapshot.voiceType = ActorHooks::GetNPCVoiceType(npc);
 
         if (npc->headRelatedData) {
@@ -252,15 +306,14 @@ namespace InTheirShoes {
             snapshot.faceDetails = nullptr;
         }
 
-        // The rendered hair and skin tints, read from the 3D (the skin tint overrides the race-derived one)
+        // The rendered hair and skin tints, read from the 3D
         if (auto* hairMat = FindMaterial<RE::BSLightingShaderMaterialHairTint>(a_actor->GetHeadPartObject(RE::BGSHeadPart::HeadPartType::kHair))) {
-            snapshot.hairTintColor = hairMat->tintColor;
-            snapshot.hasHairTintColor = true;
+            snapshot.hairTint = hairMat->tintColor;
         }
         if (auto* faceMat = FindMaterial<RE::BSLightingShaderMaterialFacegenTint>(a_actor->GetHeadPartObject(RE::BGSHeadPart::HeadPartType::kFace))) {
-            snapshot.skinTintColor = faceMat->tintColor;
-            snapshot.hasSkinTintColor = true;
+            snapshot.skinTint = faceMat->tintColor;
         }
+        ResolveSkinTint(snapshot);
 
         // Face morphs & parts
         if (npc->faceData) {
@@ -288,157 +341,63 @@ namespace InTheirShoes {
         return snapshot;
     }
 
-    bool FaceManager::ApplySnapshot(RE::Actor* a_targetActor, const FaceSnapshot& a_snapshot, bool a_update3D, bool a_asPuppet) {
-        if (!a_targetActor) return false;
+    void FaceManager::ApplyRecord(RE::Actor* a_actor, const FaceSnapshot& a_snapshot) {
+        auto* npc = a_actor ? a_actor->GetActorBase() : nullptr;
+        if (!npc) return;
+        SetIdentity(a_actor, npc, a_snapshot, false);
+        SetFeatures(a_actor, npc, a_snapshot, false);
+    }
 
-        auto* base = a_targetActor->GetActorBase();
-        if (!base) return false;
+    void FaceManager::ApplySnapshot(RE::Actor* a_actor, const FaceSnapshot& a_snapshot, bool a_asPuppet) {
+        auto* npc = a_actor ? a_actor->GetActorBase() : nullptr;
+        if (!npc) return;
 
-        auto* targetNPC = skyrim_cast<RE::TESNPC*>(base);
-        if (!targetNPC) return false;
+        // Read before the record changes
+        const bool raceChanges = a_snapshot.race && a_actor->GetRace() != a_snapshot.race;
+        const bool sexChanges = npc->GetSex() != a_snapshot.sex;
 
-        // Read before the record changes: a new sex or race needs a new skeleton and behavior graph (below)
-        const bool bodyChanges = targetNPC->GetSex() != a_snapshot.sex || (a_snapshot.race && a_targetActor->GetRace() != a_snapshot.race);
-
-        // 1. Race, Skin & Face NPC
-        if (a_snapshot.race) {
-            // Racial abilities follow the race, as in SwitchRace (#39). Skipped without a_update3D (game revert).
-            const bool switchRaceMagic = a_update3D && a_targetActor->IsPlayerRef() && a_targetActor->GetRace() != a_snapshot.race;
-            if (switchRaceMagic) {
-                DispelRaceMagic(a_targetActor);
-            }
-            targetNPC->race = a_snapshot.race;
-            targetNPC->originalRace = a_snapshot.race;
-            a_targetActor->GetActorRuntimeData().race = a_snapshot.race;
-            if (switchRaceMagic) {
-                // The race spells only
-                a_targetActor->CastPermanentMagic(false, false, true, false);
-            }
+        // Racial abilities follow the race, as in SwitchRace (#39)
+        const bool switchRaceMagic = raceChanges && a_actor->IsPlayerRef();
+        if (switchRaceMagic) {
+            DispelRaceMagic(a_actor);
         }
-        targetNPC->skin = a_snapshot.skin;
-        targetNPC->farSkin = a_snapshot.farSkin;
-
-        if (!a_asPuppet && a_snapshot.faceNPC && a_snapshot.faceNPC != targetNPC && !Forms::IsPlayerBase(a_snapshot.faceNPC)) {
-            targetNPC->faceNPC = a_snapshot.faceNPC;
-        } else {
-            targetNPC->faceNPC = nullptr;
+        SetIdentity(a_actor, npc, a_snapshot, a_asPuppet);
+        if (switchRaceMagic) {
+            // The race spells only
+            a_actor->CastPermanentMagic(false, false, true, false);
         }
+        // Read for the race and sex set above, and partly overwritten by the features below
+        const bool raceMenuApplied = RaceMenu::ApplyPreset(a_actor, a_snapshot.raceMenuPreset);
+        SetFeatures(a_actor, npc, a_snapshot, a_asPuppet);
+        a_actor->SetScale(a_snapshot.scale);
 
-        if (!a_snapshot.fullName.empty()) {
-            targetNPC->fullName = a_snapshot.fullName;
-            a_targetActor->SetDisplayName(a_snapshot.fullName, false);
+        if (a_actor->IsPlayerRef()) {
+            LookMessages::Send(LookMessages::kPlayerLookChanging, a_actor);
         }
-
-        // 2. Sex & Voice Type
-        if (a_snapshot.sex == RE::SEX::kFemale) {
-            targetNPC->actorData.actorBaseFlags.set(RE::ACTOR_BASE_DATA::Flag::kFemale);
-        } else {
-            targetNPC->actorData.actorBaseFlags.reset(RE::ACTOR_BASE_DATA::Flag::kFemale);
-        }
-
-        // RaceMenu's data: read for the race and sex set above, and partly overwritten by the steps below
-        const bool raceMenuApplied = a_update3D && RaceMenu::ApplyPreset(a_targetActor, a_snapshot.raceMenuPreset);
-
-        if (a_asPuppet) {
-            targetNPC->voiceType = nullptr;
-        } else {
-            targetNPC->voiceType = a_snapshot.voiceType;
-        }
-
-        // 3. Body scales & tint
-        targetNPC->height = a_snapshot.height;
-        if (a_update3D) {
-            a_targetActor->SetScale(a_snapshot.scale);
-        }
-        targetNPC->weight = a_snapshot.weight;
-
-        // 4. Face details (the skin and hair colors are set after the tint layers)
-        targetNPC->SetFaceTexture(a_snapshot.faceDetails);
-
-        // 5. Face morphs & parts
-        if (!targetNPC->faceData) {
-            targetNPC->faceData = RE::calloc<RE::TESNPC::FaceData>(1);  // zeroed
-        }
-        if (targetNPC->faceData) {
-            std::ranges::copy(a_snapshot.morphs, targetNPC->faceData->morphs);
-            std::ranges::copy(a_snapshot.parts, targetNPC->faceData->parts);
-        }
-
-        // 6. Headparts Replacement
-        if (targetNPC->headParts) {
-            RE::free(targetNPC->headParts);
-            targetNPC->headParts = nullptr;
-            targetNPC->numHeadParts = 0;
-        }
-        if (!a_snapshot.headParts.empty()) {
-            auto count = static_cast<std::int8_t>(a_snapshot.headParts.size());
-            if (count > 0) {
-                auto* newParts = RE::calloc<RE::BGSHeadPart*>(static_cast<std::size_t>(count));
-                if (newParts) {
-                    for (std::int8_t i = 0; i < count; ++i) {
-                        newParts[i] = a_snapshot.headParts[i];
-                    }
-                    targetNPC->headParts = newParts;
-                    targetNPC->numHeadParts = count;
-                }
+        // Queue kSkeleton so the reset loads animations for a new race or sex, as the sexchange command does (IDs 22108,
+        // 39907). (#40) Also when RaceMenu's bone transforms were replaced: it doesn't undo the removed ones on the
+        // bones of a loaded skeleton. (#57) Always for the puppet: its 3D may have loaded from its own race and sex
+        // before or after its record changed. (#22)
+        if (raceChanges || sexChanges || raceMenuApplied || a_asPuppet) {
+            if (auto* process = a_actor->GetActorRuntimeData().currentProcess; process && process->middleHigh) {
+                process->middleHigh->update3DModel.set(RE::RESET_3D_FLAGS::kSkeleton);
             }
         }
-
-        // 6b. Tint Layers Replication
-        const auto& tintLayers = a_asPuppet && !a_snapshot.playerTintLayers.empty() ? a_snapshot.playerTintLayers : a_snapshot.tintLayers;
-        if (!tintLayers.empty() && !targetNPC->tintLayers) {
-            if (auto* raw = RE::calloc<RE::BSTArray<RE::TESNPC::Layer*>>(1)) {
-                targetNPC->tintLayers = new (raw) RE::BSTArray<RE::TESNPC::Layer*>();
-            }
+        a_actor->DoReset3D(true);
+        a_actor->Update3DModel();
+        if (raceMenuApplied) {
+            RaceMenu::UpdateTransforms(a_actor);
         }
-        FreeTintLayers(targetNPC);
-        if (targetNPC->tintLayers) {
-            for (const auto& layer : tintLayers) {
-                if (auto* newLayer = RE::calloc<RE::TESNPC::Layer>(1)) {
-                    *newLayer = layer;
-                    targetNPC->tintLayers->push_back(newLayer);
-                }
-            }
-        }
-
-        // 7. Skin & hair colors
-        const auto skinTint = ResolveSkinTint(a_snapshot);
-        ApplyTintColors(a_targetActor, targetNPC, a_snapshot, skinTint);
-
-        if (a_update3D) {
-            if (a_targetActor->IsPlayerRef()) {
-                LookMessages::Send(LookMessages::kPlayerLookChanging, a_targetActor);
-            }
-            // Queue kSkeleton so the reset loads animations for the new sex and race, as the sexchange command does
-            // (IDs 22108, 39907). (#40) Also when RaceMenu's bone transforms were replaced: it doesn't undo the
-            // removed ones on the bones of a loaded skeleton. (#57) Always for the puppet: its 3D may have loaded from
-            // its own race and sex before or after its record changed. (#22)
-            if (bodyChanges || raceMenuApplied || a_asPuppet) {
-                if (auto* process = a_targetActor->GetActorRuntimeData().currentProcess; process && process->middleHigh) {
-                    process->middleHigh->update3DModel.set(RE::RESET_3D_FLAGS::kSkeleton);
-                }
-            }
-            a_targetActor->DoReset3D(true);
-            a_targetActor->Update3DModel();
-            if (raceMenuApplied) {
-                RaceMenu::UpdateTransforms(a_targetActor);
-            }
-            a_targetActor->UpdateHairColor();
-            a_targetActor->UpdateSkinColor();
-
-            Apply3DShaderTints(a_targetActor, a_snapshot.hasHairTintColor ? std::optional{ a_snapshot.hairTintColor } : std::nullopt, skinTint);
-        }
+        Update3DTints(a_actor, a_snapshot);
 
         SKSE::log::info("Applied appearance snapshot (Race: {:08X}, Sex: {}, Voice: {:08X}, Tints: {}, Parts: {}) to actor {:08X}",
             a_snapshot.race ? a_snapshot.race->GetFormID() : 0u,
             a_snapshot.sex == RE::SEX::kFemale ? "Female" : "Male",
-            targetNPC->voiceType ? targetNPC->voiceType->GetFormID() : 0u,
-            tintLayers.size(),
+            npc->voiceType ? npc->voiceType->GetFormID() : 0u,
+            npc->tintLayers ? npc->tintLayers->size() : 0,
             a_snapshot.headParts.size(),
-            a_targetActor->GetFormID()
+            a_actor->GetFormID()
         );
-
-        return true;
     }
 
     void FaceManager::HidePlayerMakeup() {
@@ -452,14 +411,11 @@ namespace InTheirShoes {
     }
 
     void FaceManager::ReapplyTints(RE::Actor* a_actor, const FaceSnapshot& a_snapshot) {
-        auto* npc = a_actor ? skyrim_cast<RE::TESNPC*>(a_actor->GetActorBase()) : nullptr;
+        auto* npc = a_actor ? a_actor->GetActorBase() : nullptr;
         if (!npc) return;
 
-        const auto skinTint = ResolveSkinTint(a_snapshot);
-        ApplyTintColors(a_actor, npc, a_snapshot, skinTint);
-        a_actor->UpdateHairColor();
-        a_actor->UpdateSkinColor();
-        Apply3DShaderTints(a_actor, a_snapshot.hasHairTintColor ? std::optional{ a_snapshot.hairTintColor } : std::nullopt, skinTint);
+        SetTintColors(a_actor, npc, a_snapshot);
+        Update3DTints(a_actor, a_snapshot);
     }
 
 }
