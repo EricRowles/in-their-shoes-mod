@@ -101,14 +101,13 @@ namespace InTheirShoes {
         void ConfigurePuppet(RE::Actor* a_puppet);
         void ReleasePuppet();
         void ApplyPuppetFollowState(RE::Actor* a_puppet);
-        void RefreshPuppetAppearanceWhenLoaded();
+        void ReapplyPuppetLookWhenLoaded();
 
         RE::NiPointer<RE::Actor> _donorKeepAlive;
         RE::NiPointer<RE::Actor> _puppetKeepAlive;
         bool _leashQueued{ false };
-        // What the puppet still needs once its 3D is loaded (see ConfigurePuppet)
-        enum class PuppetRefresh { kNone, kReapply, kReloadThenReapply, kEnableThenReapply };
-        PuppetRefresh _puppetRefresh{ PuppetRefresh::kNone };
+        // The puppet's look is applied again once its 3D is loaded (see ConfigurePuppet)
+        bool _reapplyPuppetLook{ false };
 
         // Sends the main-thread LookMessages, if one of these was requested (from any thread)
         void SendLookMessages();

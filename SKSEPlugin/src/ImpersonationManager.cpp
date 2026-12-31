@@ -336,11 +336,8 @@ namespace InTheirShoes {
 
     void ImpersonationManager::ConfigurePuppet(RE::Actor* a_puppet) {
         if (_baseline) {
-            // The puppet's 3D may still be loading, and a reset before it attaches is lost: reapply when it is.
-            // A reset also keeps the skeleton of the puppet's own race and sex (#22).
-            auto* base = a_puppet->GetActorBase();
-            bool bodyChanges = base && (base->GetSex() != _baseline->face.sex || a_puppet->GetRace() != _baseline->face.race);
-            _puppetRefresh = bodyChanges ? PuppetRefresh::kReloadThenReapply : PuppetRefresh::kReapply;
+            // The puppet's 3D may still be loading, and a reset before it attaches is lost: reapply when it is
+            _reapplyPuppetLook = true;
             FaceManager::ApplySnapshot(a_puppet, _baseline->face, true, true);
         }
         ApplyPuppetFollowState(a_puppet);
@@ -375,28 +372,11 @@ namespace InTheirShoes {
         SKSE::log::info("Updated puppet follows player: {}", follows);
     }
 
-    void ImpersonationManager::RefreshPuppetAppearanceWhenLoaded() {
+    void ImpersonationManager::ReapplyPuppetLookWhenLoaded() {
         auto* puppet = GetPuppet();
-        if (!puppet || !_baseline) {
-            _puppetRefresh = PuppetRefresh::kNone;
-            return;
-        }
-        // Reloaded over several frames: enabling in the frame it was disabled left it disabled
-        if (_puppetRefresh == PuppetRefresh::kEnableThenReapply) {
-            if (puppet->Is3DLoaded()) return;
-            _puppetRefresh = PuppetRefresh::kReapply;
-            puppet->Enable(false);
-            SKSE::log::info("Reloaded puppet {:08X}'s 3D for the Dragonborn's race and sex.", puppet->GetFormID());
-            return;
-        }
-        if (!puppet->Is3DLoaded()) return;
-
-        if (_puppetRefresh == PuppetRefresh::kReloadThenReapply) {
-            _puppetRefresh = PuppetRefresh::kEnableThenReapply;
-            puppet->Disable();
-            return;
-        }
-        _puppetRefresh = PuppetRefresh::kNone;
+        if (puppet && _baseline && !puppet->Is3DLoaded()) return;
+        _reapplyPuppetLook = false;
+        if (!puppet || !_baseline) return;
         FaceManager::ApplySnapshot(puppet, _baseline->face, true, true);
         SKSE::log::info("Reapplied Dragonborn appearance to puppet {:08X} after its 3D loaded.", puppet->GetFormID());
     }
@@ -412,8 +392,8 @@ namespace InTheirShoes {
 
     void ImpersonationManager::Tick() {
         SendLookMessages();
-        if (_puppetRefresh != PuppetRefresh::kNone) {
-            RefreshPuppetAppearanceWhenLoaded();
+        if (_reapplyPuppetLook) {
+            ReapplyPuppetLookWhenLoaded();
         }
 
         if (!IsActive() || _leashQueued) return;
@@ -487,7 +467,7 @@ namespace InTheirShoes {
         _donorQuestItems.clear();
         _donorFurniture = {};
         _leashQueued = false;
-        _puppetRefresh = PuppetRefresh::kNone;
+        _reapplyPuppetLook = false;
     }
 
     void ImpersonationManager::OnPostLoadGame() {

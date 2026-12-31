@@ -413,8 +413,9 @@ namespace InTheirShoes {
             }
             // Queue kSkeleton so the reset loads animations for the new sex and race, as the sexchange command does
             // (IDs 22108, 39907). (#40) Also when RaceMenu's bone transforms were replaced: it doesn't undo the
-            // removed ones on the bones of a loaded skeleton. (#57)
-            if (bodyChanges || raceMenuApplied) {
+            // removed ones on the bones of a loaded skeleton. (#57) Always for the puppet: its 3D may have loaded from
+            // its own race and sex before or after its record changed. (#22)
+            if (bodyChanges || raceMenuApplied || a_asPuppet) {
                 if (auto* process = a_targetActor->GetActorRuntimeData().currentProcess; process && process->middleHigh) {
                     process->middleHigh->update3DModel.set(RE::RESET_3D_FLAGS::kSkeleton);
                 }
