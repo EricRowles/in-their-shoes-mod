@@ -1,6 +1,6 @@
 # InTheirShoes SKSE plugin
 
-The native half of In Their Shoes: `InTheirShoes.dll`, built with [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG) (the `extern/CommonLibSSE-NG` submodule). See [docs/architecture.md](../docs/architecture.md) for what each module in `src/` does.
+The native half of In Their Shoes: `InTheirShoes.dll` and its add-ons (`addons/`), built with [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG) (the `extern/CommonLibSSE-NG` submodule). See [docs/architecture.md](../docs/architecture.md) for what each module in `src/` does.
 
 ## Requirements
 - Visual Studio with the C++ desktop workload (MSVC, CMake, Ninja)

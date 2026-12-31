@@ -22,8 +22,9 @@ CMAKE_BUILD_DIR = os.path.join(REPO_ROOT, "SKSEPlugin", "build", "release-msvc")
 
 SCRIPTS_SRC = os.path.join(REPO_ROOT, "source", "scripts")
 SCRIPTS_PEX_OUT = os.path.join(REPO_ROOT, "scripts")
-DLL_SRC = os.path.join(CMAKE_BUILD_DIR, "InTheirShoes.dll")
-DLL_REPO_DEST = os.path.join(REPO_ROOT, "SKSE", "Plugins", "InTheirShoes.dll")
+# The plugin and its add-ons (package_mod.py ships the same list)
+DLL_NAMES = ("InTheirShoes.dll", "InTheirShoes_ErinRace.dll")
+DLL_REPO_DIR = os.path.join(REPO_ROOT, "SKSE", "Plugins")
 
 
 def load_env():
@@ -59,7 +60,7 @@ ENV = load_env()
 
 
 def build_cpp():
-    print("\n=== [1/3] Building C++ Plugin (InTheirShoes.dll) ===")
+    print("\n=== [1/3] Building C++ Plugins ===")
     vcvars_bat = require(ENV, "VCVARS_BAT")
     if not os.path.exists(CMAKE_BUILD_DIR):
         print(f"Error: Build directory not found: {CMAKE_BUILD_DIR}")
@@ -85,10 +86,10 @@ def build_cpp():
     if warnings:
         print(f"{len(warnings)} compiler warning(s)")
 
-    os.makedirs(os.path.dirname(DLL_REPO_DEST), exist_ok=True)
-    if os.path.exists(DLL_SRC):
-        shutil.copy2(DLL_SRC, DLL_REPO_DEST)
-        print(f"Copied DLL to: {os.path.relpath(DLL_REPO_DEST, REPO_ROOT)}")
+    os.makedirs(DLL_REPO_DIR, exist_ok=True)
+    for name in DLL_NAMES:
+        shutil.copy2(os.path.join(CMAKE_BUILD_DIR, name), os.path.join(DLL_REPO_DIR, name))
+    print(f"Copied {', '.join(DLL_NAMES)} to: {os.path.relpath(DLL_REPO_DIR, REPO_ROOT)}")
 
 
 def compile_papyrus():
@@ -151,14 +152,14 @@ def deploy():
         dll_dir = os.path.join(target, "SKSE", "Plugins")
         os.makedirs(dll_dir, exist_ok=True)
 
-        if os.path.exists(DLL_SRC):
+        for name in DLL_NAMES:
             try:
-                shutil.copy2(DLL_SRC, os.path.join(dll_dir, "InTheirShoes.dll"))
-                print(f"Deployed DLL -> {dll_dir}")
+                shutil.copy2(os.path.join(DLL_REPO_DIR, name), os.path.join(dll_dir, name))
+                print(f"Deployed {name} -> {dll_dir}")
             except PermissionError:
                 # The game is running from this folder
-                print(f"DLL locked by another process (NOT deployed): {dll_dir}")
-                dll_locked.append(target)
+                print(f"{name} locked by another process (NOT deployed): {dll_dir}")
+                dll_locked.append(os.path.join(target, name))
 
         # The scripts the repo has now; the mod's scripts deleted from the repo are removed from the target
         script_names = sorted(os.path.splitext(f)[0] for f in os.listdir(SCRIPTS_SRC) if f.endswith(".psc"))
@@ -186,7 +187,7 @@ def deploy():
                 print(f"ESP locked by another process (skipping copy): {target}")
 
     if dll_locked:
-        print(f"\nDeployment incomplete: the DLL wasn't copied to {', '.join(dll_locked)}. Close the game and run again.")
+        print(f"\nDeployment incomplete: these weren't replaced: {', '.join(dll_locked)}. Close the game and run again.")
         sys.exit(1)
     print("\nDeployment complete!")
 

@@ -14,6 +14,7 @@
 #include "PackageRetarget.h"
 #include "PlayerMoveSpeed.h"
 #include "PlayerVoice.h"
+#include "RaceMenu.h"
 #include "Session.h"
 #include "SessionStash.h"
 #include "Settings.h"
@@ -38,6 +39,7 @@ namespace InTheirShoes::Lifecycle {
         ActorHooks::Install();
         ConditionHooks::Install();
         ImpersonationManager::GetSingleton()->Initialize();
+        RaceMenu::Initialize();
         NativeRedirect::Install();
     }
 

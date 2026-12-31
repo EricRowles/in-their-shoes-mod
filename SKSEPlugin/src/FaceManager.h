@@ -32,6 +32,10 @@ namespace InTheirShoes {
         // Tint Layers
         std::vector<RE::TESNPC::Layer> tintLayers;
 
+        // The player only: the skin tone and makeup it really shows, which come from its own tint masks and not its
+        // record's layers, as layers for the puppet's record (#57)
+        std::vector<RE::TESNPC::Layer> playerTintLayers;
+
         // 3D Rendered Hair Tint Color
         RE::NiColor hairTintColor{ 0.0f, 0.0f, 0.0f };
         bool hasHairTintColor{ false };
@@ -39,6 +43,9 @@ namespace InTheirShoes {
         // 3D Rendered Skin Tint Color
         RE::NiColor skinTintColor{ 0.0f, 0.0f, 0.0f };
         bool hasSkinTintColor{ false };
+
+        // RaceMenu's own data (RaceMenu::CapturePreset); empty without RaceMenu
+        std::string raceMenuPreset;
     };
 
     // Appearance capture/apply. The Dragonborn's saved appearance lives in ImpersonationManager's Baseline.
@@ -51,6 +58,9 @@ namespace InTheirShoes {
 
         // Puts back only the snapshot's skin and hair colors, on the actor's current 3D
         void ReapplyTints(RE::Actor* a_actor, const FaceSnapshot& a_snapshot);
+
+        // Hides the player's makeup, war paint and dirt. Applying the Dragonborn's RaceMenu preset brings them back.
+        void HidePlayerMakeup();
     }
 
 }

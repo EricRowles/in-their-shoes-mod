@@ -11,6 +11,8 @@ import zipfile
 import argparse
 import subprocess
 
+from build_and_deploy import DLL_NAMES
+
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 CMAKE_LISTS = os.path.join(REPO_ROOT, "SKSEPlugin", "CMakeLists.txt")
 
@@ -27,7 +29,7 @@ def get_manifest():
     """Returns the list of relative file paths to include in the package."""
     manifest = [
         "InTheirShoes.esp",
-        os.path.join("SKSE", "Plugins", "InTheirShoes.dll"),
+        *(os.path.join("SKSE", "Plugins", name) for name in DLL_NAMES),
     ]
     
     scripts_dir = os.path.join(REPO_ROOT, "scripts")

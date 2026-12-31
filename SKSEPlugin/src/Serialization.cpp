@@ -13,6 +13,8 @@ namespace InTheirShoes::Serialization {
     namespace {
         // Guards against allocating from a corrupt length
         constexpr std::uint32_t kMaxStringLength = 1024;
+        // A preset with every head part sculpted is a few hundred KB
+        constexpr std::uint32_t kMaxRaceMenuPresetLength = 64 * 1024 * 1024;
 
         void WriteString(Serde* a_serde, std::string_view a_str) {
             Write(a_serde, static_cast<std::uint32_t>(a_str.size()));
@@ -21,12 +23,17 @@ namespace InTheirShoes::Serialization {
             }
         }
 
-        bool ReadString(Serde* a_serde, RE::BSFixedString& a_out) {
+        bool ReadString(Serde* a_serde, std::string& a_out, std::uint32_t a_maxLength) {
             std::uint32_t length = 0;
-            if (!Read(a_serde, length) || length > kMaxStringLength) return false;
-            if (length > 0) {
-                std::string str(length, '\0');
-                if (a_serde->ReadRecordData(str.data(), length) != length) return false;
+            if (!Read(a_serde, length) || length > a_maxLength) return false;
+            a_out.resize(length);
+            return length == 0 || a_serde->ReadRecordData(a_out.data(), length) == length;
+        }
+
+        bool ReadString(Serde* a_serde, RE::BSFixedString& a_out) {
+            std::string str;
+            if (!ReadString(a_serde, str, kMaxStringLength)) return false;
+            if (!str.empty()) {
                 a_out = str.c_str();
             }
             return true;
@@ -36,6 +43,19 @@ namespace InTheirShoes::Serialization {
 
         // Tint colors are saved as their three floats
         static_assert(sizeof(RE::NiColor) == 3 * sizeof(float));
+
+        void WriteTintLayers(Serde* a_serde, const std::vector<RE::TESNPC::Layer>& a_layers) {
+            WriteList(a_serde, a_layers, [&](const RE::TESNPC::Layer& a_layer) { Write(a_serde, a_layer); });
+        }
+
+        bool ReadTintLayers(Serde* a_serde, std::vector<RE::TESNPC::Layer>& a_out) {
+            return ReadList(a_serde, [&] {
+                RE::TESNPC::Layer layer{};
+                if (!Read(a_serde, layer)) return false;
+                a_out.push_back(layer);
+                return true;
+            });
+        }
 
         void WriteFaceSnapshot(Serde* a_serde, const FaceSnapshot& a_face) {
             // The player's own base record is saved as none: it is the target the snapshot is applied to
@@ -54,7 +74,7 @@ namespace InTheirShoes::Serialization {
             WriteList(a_serde, a_face.headParts, [&](const RE::BGSHeadPart* a_part) { WriteForm(a_serde, a_part); });
             Write(a_serde, a_face.hasHairTintColor);
             Write(a_serde, a_face.hairTintColor);
-            WriteList(a_serde, a_face.tintLayers, [&](const RE::TESNPC::Layer& a_layer) { Write(a_serde, a_layer); });
+            WriteTintLayers(a_serde, a_face.tintLayers);
             Write(a_serde, a_face.hasSkinTintColor);
             Write(a_serde, a_face.skinTintColor);
             WriteString(a_serde, a_face.fullName.c_str());
@@ -85,12 +105,7 @@ namespace InTheirShoes::Serialization {
                 }) &&
                 Read(a_serde, a_out.hasHairTintColor) &&
                 Read(a_serde, a_out.hairTintColor) &&
-                ReadList(a_serde, [&] {
-                    RE::TESNPC::Layer layer{};
-                    if (!Read(a_serde, layer)) return false;
-                    a_out.tintLayers.push_back(layer);
-                    return true;
-                }) &&
+                ReadTintLayers(a_serde, a_out.tintLayers) &&
                 Read(a_serde, a_out.hasSkinTintColor) &&
                 Read(a_serde, a_out.skinTintColor) &&
                 ReadString(a_serde, a_out.fullName) &&
@@ -215,6 +230,13 @@ namespace InTheirShoes::Serialization {
             auto& mgr = *ImpersonationManager::GetSingleton();
             if (const auto& baseline = mgr.GetBaseline(); baseline && a_serde->OpenRecord(kBaselineRecord, kBaselineVersion)) {
                 WriteBaseline(a_serde, *baseline);
+                // After the baseline, which these are read into
+                if (const auto& preset = baseline->face.raceMenuPreset; !preset.empty() && a_serde->OpenRecord(kRaceMenuRecord, kRaceMenuVersion)) {
+                    WriteString(a_serde, preset);
+                }
+                if (const auto& layers = baseline->face.playerTintLayers; !layers.empty() && a_serde->OpenRecord(kTintLayersRecord, kTintLayersVersion)) {
+                    WriteTintLayers(a_serde, layers);
+                }
             }
             const auto& session = *Session::GetSingleton();
             if (!session.IsActive() || !session.GetDonor()) return;
@@ -260,6 +282,22 @@ namespace InTheirShoes::Serialization {
                             Baseline baseline;
                             if (!ReadBaseline(a_serde, baseline)) return false;
                             ImpersonationManager::GetSingleton()->SetBaseline(std::move(baseline));
+                            return true;
+                        });
+                        break;
+                    case kRaceMenuRecord:
+                        LoadRecord(version, kRaceMenuVersion, "Dragonborn RaceMenu data"sv, [&] {
+                            std::string preset;
+                            if (!ReadString(a_serde, preset, kMaxRaceMenuPresetLength)) return false;
+                            ImpersonationManager::GetSingleton()->SetBaselineRaceMenuPreset(std::move(preset));
+                            return true;
+                        });
+                        break;
+                    case kTintLayersRecord:
+                        LoadRecord(version, kTintLayersVersion, "Dragonborn tints"sv, [&] {
+                            std::vector<RE::TESNPC::Layer> layers;
+                            if (!ReadTintLayers(a_serde, layers)) return false;
+                            ImpersonationManager::GetSingleton()->SetBaselineTintLayers(std::move(layers));
                             return true;
                         });
                         break;

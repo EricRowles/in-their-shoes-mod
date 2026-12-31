@@ -42,6 +42,10 @@ add_library(${PROJECT_NAME} SHARED
     src/AliasSwapManager.cpp
     src/FaceManager.h
     src/FaceManager.cpp
+    src/RaceMenu.h
+    src/RaceMenu.cpp
+    src/NativeLookup.h
+    src/LookMessages.h
     src/InventoryManager.h
     src/InventoryManager.cpp
     src/StatManager.h
@@ -67,6 +71,7 @@ add_library(${PROJECT_NAME} SHARED
     src/NativeRedirect.cpp
     src/ScriptEventFilter.h
     src/ScriptEventFilter.cpp
+    src/SerializationUtil.h
     src/Serialization.h
     src/Serialization.cpp
     src/ImpersonationManager.h
@@ -76,23 +81,20 @@ add_library(${PROJECT_NAME} SHARED
 # The plugin version comes from project(VERSION) above
 configure_file(cmake/Version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/Version.h" @ONLY)
 
-target_include_directories(${PROJECT_NAME} PRIVATE
-    src
-    "${CMAKE_CURRENT_BINARY_DIR}/generated"
+# Add-on for the Erin race: a plugin of its own, which talks to the main one through LookMessages.h
+add_library(InTheirShoes_ErinRace SHARED
+    addons/ErinRace/main.cpp
+    addons/ErinRace/ErinRace.h
+    addons/ErinRace/ErinRace.cpp
 )
 
-target_link_libraries(${PROJECT_NAME} PRIVATE
-    CommonLibSSE::CommonLibSSE
-)
-
-target_compile_options(${PROJECT_NAME} PRIVATE /W4)
-
-target_precompile_headers(${PROJECT_NAME} PRIVATE
-    src/PCH.h
-)
-
-# Configure output directories
-set_target_properties(${PROJECT_NAME} PROPERTIES
-    OUTPUT_NAME "InTheirShoes"
-    SUFFIX ".dll"
-)
+foreach(plugin ${PROJECT_NAME} InTheirShoes_ErinRace)
+    target_include_directories(${plugin} PRIVATE
+        src
+        "${CMAKE_CURRENT_BINARY_DIR}/generated"
+    )
+    target_link_libraries(${plugin} PRIVATE CommonLibSSE::CommonLibSSE)
+    target_compile_options(${plugin} PRIVATE /W4)
+    target_precompile_headers(${plugin} PRIVATE src/PCH.h)
+    set_target_properties(${plugin} PROPERTIES OUTPUT_NAME "${plugin}" SUFFIX ".dll")
+endforeach()

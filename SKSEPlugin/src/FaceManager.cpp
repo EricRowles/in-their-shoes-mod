@@ -2,8 +2,11 @@
 #include "FaceManager.h"
 #include "Forms.h"
 #include "ActorHooks.h"
+#include "RaceMenu.h"
+#include "LookMessages.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace InTheirShoes {
 
@@ -142,6 +145,38 @@ namespace InTheirShoes {
             }
         }
 
+        // The player's tint masks as an NPC's tint layers for its race. The engine makes masks from layers the same way
+        // round (ID 24786): the mask points at the race's tint texture, whose index the layer has. A race tint without
+        // a layer gets the race's default color, so masks that don't show are kept too, at 0.
+        std::vector<RE::TESNPC::Layer> CapturePlayerTintLayers(RE::PlayerCharacter* a_player, RE::TESRace* a_race, RE::SEX a_sex) {
+            std::vector<RE::TESNPC::Layer> layers;
+            const auto* faceData = a_race ? a_race->faceRelatedData[a_sex == RE::SEX::kFemale ? 1 : 0] : nullptr;
+            if (!a_player || !faceData || !faceData->tintMasks || REL::Module::IsVR()) return layers;
+
+            using SkinTone = RE::TESRace::FaceRelatedData::TintAsset::TintLayer::SkinTone;
+            for (const auto* mask : a_player->GetPlayerRuntimeData().tintMasks) {
+                if (!mask) continue;
+                const auto isMasks = [&](const RE::TESRace::FaceRelatedData::TintAsset* a_asset) {
+                    if (!a_asset) return false;
+                    const auto& texture = a_asset->texture;
+                    // A race has one skin tone; the others are told apart by texture, by path if RaceMenu replaced it
+                    if (mask->type == RE::TintMask::Type::kSkinTone) return texture.skinTone == SkinTone::kSkinTone;
+                    return mask->texture && (mask->texture == &texture.file || mask->texture->textureName == texture.file.textureName);
+                };
+                const auto asset = std::ranges::find_if(*faceData->tintMasks, isMasks);
+                if (asset == faceData->tintMasks->end()) continue;
+
+                RE::TESNPC::Layer layer{};
+                layer.tintColor = mask->color;
+                layer.tintIndex = (*asset)->texture.index;
+                layer.preset = 0xFFFF;  // none: the color is the layer's own
+                layer.interpolationValue = static_cast<std::uint16_t>(std::lround(std::clamp(mask->alpha, 0.0f, 1.0f) * 100.0f));
+                layers.push_back(layer);
+            }
+            SKSE::log::info("Captured {} of the player's {} tint masks.", layers.size(), a_player->GetPlayerRuntimeData().tintMasks.size());
+            return layers;
+        }
+
         void FreeTintLayers(RE::TESNPC* a_npc) {
             if (!a_npc->tintLayers) return;
             for (auto* layer : *a_npc->tintLayers) {
@@ -180,8 +215,8 @@ namespace InTheirShoes {
         }
         snapshot.height = npc->height;
 
-        auto* extraScale = a_actor->extraList.GetByType<RE::ExtraScale>();
-        snapshot.scale = extraScale ? extraScale->scale : 1.0f;
+        // What SetScale sets, as a percentage. GetScale also includes the race's and the record's heights.
+        snapshot.scale = static_cast<float>(a_actor->GetReferenceRuntimeData().refScale) / 100.0f;
 
         snapshot.weight = npc->weight;
         snapshot.sex = npc->GetSex();
@@ -194,6 +229,10 @@ namespace InTheirShoes {
                     snapshot.tintLayers.push_back(*layer);
                 }
             }
+        }
+
+        if (a_actor->IsPlayerRef()) {
+            snapshot.playerTintLayers = CapturePlayerTintLayers(RE::PlayerCharacter::GetSingleton(), snapshot.race, snapshot.sex);
         }
 
         // Resolve skin tone from race tint assets if bodyTintColor is uninitialized (common on vanilla NPCs)
@@ -299,6 +338,9 @@ namespace InTheirShoes {
             targetNPC->actorData.actorBaseFlags.reset(RE::ACTOR_BASE_DATA::Flag::kFemale);
         }
 
+        // RaceMenu's data: read for the race and sex set above, and partly overwritten by the steps below
+        const bool raceMenuApplied = a_update3D && RaceMenu::ApplyPreset(a_targetActor, a_snapshot.raceMenuPreset);
+
         if (a_asPuppet) {
             targetNPC->voiceType = nullptr;
         } else {
@@ -345,14 +387,15 @@ namespace InTheirShoes {
         }
 
         // 6b. Tint Layers Replication
-        if (!a_snapshot.tintLayers.empty() && !targetNPC->tintLayers) {
+        const auto& tintLayers = a_asPuppet && !a_snapshot.playerTintLayers.empty() ? a_snapshot.playerTintLayers : a_snapshot.tintLayers;
+        if (!tintLayers.empty() && !targetNPC->tintLayers) {
             if (auto* raw = RE::calloc<RE::BSTArray<RE::TESNPC::Layer*>>(1)) {
                 targetNPC->tintLayers = new (raw) RE::BSTArray<RE::TESNPC::Layer*>();
             }
         }
         FreeTintLayers(targetNPC);
         if (targetNPC->tintLayers) {
-            for (const auto& layer : a_snapshot.tintLayers) {
+            for (const auto& layer : tintLayers) {
                 if (auto* newLayer = RE::calloc<RE::TESNPC::Layer>(1)) {
                     *newLayer = layer;
                     targetNPC->tintLayers->push_back(newLayer);
@@ -365,15 +408,22 @@ namespace InTheirShoes {
         ApplyTintColors(a_targetActor, targetNPC, a_snapshot, skinTint);
 
         if (a_update3D) {
+            if (a_targetActor->IsPlayerRef()) {
+                LookMessages::Send(LookMessages::kPlayerLookChanging, a_targetActor);
+            }
             // Queue kSkeleton so the reset loads animations for the new sex and race, as the sexchange command does
-            // (IDs 22108, 39907). (#40)
-            if (bodyChanges) {
+            // (IDs 22108, 39907). (#40) Also when RaceMenu's bone transforms were replaced: it doesn't undo the
+            // removed ones on the bones of a loaded skeleton. (#57)
+            if (bodyChanges || raceMenuApplied) {
                 if (auto* process = a_targetActor->GetActorRuntimeData().currentProcess; process && process->middleHigh) {
                     process->middleHigh->update3DModel.set(RE::RESET_3D_FLAGS::kSkeleton);
                 }
             }
             a_targetActor->DoReset3D(true);
             a_targetActor->Update3DModel();
+            if (raceMenuApplied) {
+                RaceMenu::UpdateTransforms(a_targetActor);
+            }
             a_targetActor->UpdateHairColor();
             a_targetActor->UpdateSkinColor();
 
@@ -384,12 +434,22 @@ namespace InTheirShoes {
             a_snapshot.race ? a_snapshot.race->GetFormID() : 0u,
             a_snapshot.sex == RE::SEX::kFemale ? "Female" : "Male",
             targetNPC->voiceType ? targetNPC->voiceType->GetFormID() : 0u,
-            a_snapshot.tintLayers.size(),
+            tintLayers.size(),
             a_snapshot.headParts.size(),
             a_targetActor->GetFormID()
         );
 
         return true;
+    }
+
+    void FaceManager::HidePlayerMakeup() {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!player || REL::Module::IsVR()) return;
+        for (auto* mask : player->GetPlayerRuntimeData().tintMasks) {
+            if (mask && mask->type != RE::TintMask::Type::kSkinTone) {
+                mask->alpha = 0.0f;
+            }
+        }
     }
 
     void FaceManager::ReapplyTints(RE::Actor* a_actor, const FaceSnapshot& a_snapshot) {
