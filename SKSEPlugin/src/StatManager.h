@@ -1,13 +1,13 @@
 #pragma once
 
 #include <optional>
-#include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace InTheirShoes {
 
     struct StatSnapshot {
-        std::unordered_map<std::uint32_t, float> baseValues;
+        std::vector<std::pair<std::uint32_t, float>> baseValues;  // By RE::ActorValue
     };
 
     // The Dragonborn's character progress: level, level and skill XP, perk points and perks. Skill and attribute

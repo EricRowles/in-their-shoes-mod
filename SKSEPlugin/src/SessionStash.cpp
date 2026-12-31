@@ -86,15 +86,15 @@ namespace InTheirShoes {
         _given.clear();
     }
 
-    void FactionStash::Save(Serde* a_serde) const {
-        WriteFactionRanks(a_serde, _dragonborn);
-        WriteFactionRanks(a_serde, _given);
+    void FactionStash::Save(Writer& a_writer) const {
+        FactionRankList(a_writer, _dragonborn);
+        FactionRankList(a_writer, _given);
     }
 
-    bool FactionStash::OnLoad(Serde* a_serde) {
+    bool FactionStash::OnLoad(Reader& a_reader) {
         std::vector<FactionRank> dragonborn;
         std::vector<FactionRank> given;
-        if (!ReadFactionRanks(a_serde, dragonborn) || !ReadFactionRanks(a_serde, given)) return false;
+        if (!FactionRankList(a_reader, dragonborn) || !FactionRankList(a_reader, given)) return false;
         std::scoped_lock lock(_lock);
         _dragonborn = std::move(dragonborn);
         _given = std::move(given);
@@ -110,12 +110,7 @@ namespace InTheirShoes {
         public:
             LinkedRefStash() : SessionStash('LINK', 1, "linked references") {}
 
-            void Save(Serde* a_serde) const override {
-                WriteList(a_serde, _dragonborn, [&](const Link& a_link) {
-                    WriteForm(a_serde, a_link.keyword);
-                    WriteForm(a_serde, a_link.ref);
-                });
-            }
+            void Save(Writer& a_writer) const override { Fields(a_writer, _dragonborn); }
 
         protected:
             void OnBegin(RE::Actor* a_donor, RE::PlayerCharacter* a_player) override {
@@ -139,21 +134,11 @@ namespace InTheirShoes {
 
             void OnClear() override { _dragonborn.clear(); }
 
-            bool OnLoad(Serde* a_serde) override {
+            bool OnLoad(Reader& a_reader) override {
                 std::vector<Link> links;
-                const bool ok = ReadList(a_serde, [&] {
-                    Link link;
-                    RE::FormID keywordID = 0;
-                    // A keyword saved as none is the default link; one whose plugin is gone drops the link
-                    if (!Read(a_serde, keywordID)) return false;
-                    const bool keywordGone = keywordID != 0 && !a_serde->ResolveFormID(keywordID, keywordID);
-                    link.keyword = keywordID != 0 && !keywordGone ? RE::TESForm::LookupByID<RE::BGSKeyword>(keywordID) : nullptr;
-                    if (!ReadForm(a_serde, link.ref)) return false;
-                    if (link.ref && !keywordGone && (keywordID == 0 || link.keyword)) links.push_back(link);
-                    return true;
-                });
-                if (ok) _dragonborn = std::move(links);
-                return ok;
+                if (!Fields(a_reader, links)) return false;
+                _dragonborn = std::move(links);
+                return true;
             }
 
         private:
@@ -161,6 +146,20 @@ namespace InTheirShoes {
                 RE::BGSKeyword* keyword{ nullptr };  // null for the reference's default link
                 RE::TESObjectREFR* ref{ nullptr };
             };
+
+            static bool Fields(auto& a_ar, auto& a_links) {
+                return a_ar.List(a_links, [](auto& a_itemAr, auto& a_link) {
+                    if constexpr (std::remove_cvref_t<decltype(a_itemAr)>::kReading) {
+                        // A keyword saved as none is the default link; one whose plugin is gone drops the link
+                        bool keywordGone = false;
+                        if (!a_itemAr.Form(a_link.keyword, &keywordGone) || !a_itemAr.Form(a_link.ref)) return false;
+                        if (keywordGone) a_link.ref = nullptr;
+                        return true;
+                    } else {
+                        return a_itemAr.Form(a_link.keyword) && a_itemAr.Form(a_link.ref);
+                    }
+                }, [](const Link& a_link) { return a_link.ref != nullptr; });
+            }
 
             // A reference's links, one per keyword. Targets are resolved through GetLinkedRef, which also finds a
             // target the extra data holds only by form ID; one that doesn't resolve is left out.
@@ -210,12 +209,7 @@ namespace InTheirShoes {
         public:
             BountyStash() : SessionStash('CRIM', 1, "bounty") {}
 
-            void Save(Serde* a_serde) const override {
-                WriteList(a_serde, _dragonborn, [&](const FactionBounty& a_entry) {
-                    WriteForm(a_serde, a_entry.faction);
-                    Write(a_serde, a_entry.gold);
-                });
-            }
+            void Save(Writer& a_writer) const override { Fields(a_writer, _dragonborn); }
 
         protected:
             void OnBegin(RE::Actor*, RE::PlayerCharacter* a_player) override {
@@ -243,16 +237,11 @@ namespace InTheirShoes {
 
             void OnClear() override { _dragonborn.clear(); }
 
-            bool OnLoad(Serde* a_serde) override {
+            bool OnLoad(Reader& a_reader) override {
                 std::vector<FactionBounty> bounty;
-                const bool ok = ReadList(a_serde, [&] {
-                    FactionBounty entry;
-                    if (!ReadForm(a_serde, entry.faction) || !Read(a_serde, entry.gold)) return false;
-                    if (entry.faction) bounty.push_back(entry);
-                    return true;
-                });
-                if (ok) _dragonborn = std::move(bounty);
-                return ok;
+                if (!Fields(a_reader, bounty)) return false;
+                _dragonborn = std::move(bounty);
+                return true;
             }
 
         private:
@@ -260,6 +249,11 @@ namespace InTheirShoes {
                 RE::TESFaction* faction{ nullptr };
                 RE::CrimeGoldStruct gold{};
             };
+
+            static bool Fields(auto& a_ar, auto& a_bounty) {
+                return a_ar.List(a_bounty, [](auto& a_itemAr, auto& a_entry) { return a_itemAr.Form(a_entry.faction) && a_itemAr.Raw(a_entry.gold); },
+                    [](const FactionBounty& a_entry) { return a_entry.faction != nullptr; });
+            }
 
             // Current bounty (violent and non-violent) and infamy, per crime faction. The values are written directly,
             // like a save loading them, rather than through Actor::SetCrimeGoldValue, which only sets the current bounty.

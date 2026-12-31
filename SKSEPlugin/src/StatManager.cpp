@@ -42,7 +42,7 @@ namespace InTheirShoes {
 
         StatSnapshot snapshot;
         for (auto av : kCoreStatsAndSkills) {
-            snapshot.baseValues[static_cast<std::uint32_t>(av)] = avOwner->GetBaseActorValue(av);
+            snapshot.baseValues.emplace_back(static_cast<std::uint32_t>(av), avOwner->GetBaseActorValue(av));
         }
         return snapshot;
     }

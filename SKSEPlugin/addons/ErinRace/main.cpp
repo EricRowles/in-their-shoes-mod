@@ -85,11 +85,15 @@ namespace InTheirShoes {
         constexpr std::uint32_t kLookRecord = 'LOOK';
         constexpr std::uint32_t kLookVersion = 1;
 
+        bool LookFields(auto& a_ar, auto& a_look) {
+            return a_ar.Raw(a_look.skin) && Serialization::RawList(a_ar, a_look.tints);
+        }
+
         void SaveCallback(Serde* a_serde) {
             const auto look = GetLook();
             if (look.IsEmpty() || !a_serde->OpenRecord(kLookRecord, kLookVersion)) return;
-            Serialization::Write(a_serde, look.skin);
-            Serialization::WriteList(a_serde, look.tints, [&](const ErinRace::Tint& a_tint) { Serialization::Write(a_serde, a_tint); });
+            Serialization::Writer writer(a_serde);
+            LookFields(writer, look);
         }
 
         void LoadCallback(Serde* a_serde) {
@@ -100,13 +104,8 @@ namespace InTheirShoes {
             while (a_serde->GetNextRecordInfo(type, version, length)) {
                 if (type != kLookRecord || version != kLookVersion) continue;
                 ErinRace::Look look;
-                const bool ok = Serialization::Read(a_serde, look.skin) && Serialization::ReadList(a_serde, [&] {
-                    ErinRace::Tint tint;
-                    if (!Serialization::Read(a_serde, tint)) return false;
-                    look.tints.push_back(tint);
-                    return true;
-                });
-                if (ok) {
+                Serialization::Reader reader(a_serde);
+                if (LookFields(reader, look)) {
                     SKSE::log::info("Loaded the Dragonborn's look (skin {}, {} tints).", look.skin, look.tints.size());
                     SetLook(std::move(look));
                 } else {

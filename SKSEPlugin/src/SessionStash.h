@@ -39,10 +39,10 @@ namespace InTheirShoes {
         const std::uint32_t record;
         const std::uint32_t version;
         const std::string_view name;
-        virtual void Save(Serialization::Serde* a_serde) const = 0;
+        virtual void Save(Serialization::Writer& a_writer) const = 0;
         // False if the record ends early, and nothing is restored
-        bool Load(Serialization::Serde* a_serde) {
-            if (!OnLoad(a_serde)) return false;
+        bool Load(Serialization::Reader& a_reader) {
+            if (!OnLoad(a_reader)) return false;
             _active = true;
             return true;
         }
@@ -57,7 +57,7 @@ namespace InTheirShoes {
         virtual void OnBegin(RE::Actor* a_donor, RE::PlayerCharacter* a_player) = 0;
         virtual void OnEnd(RE::Actor* a_donor, RE::PlayerCharacter* a_player) = 0;
         virtual void OnClear() = 0;
-        virtual bool OnLoad(Serialization::Serde* a_serde) = 0;
+        virtual bool OnLoad(Serialization::Reader& a_reader) = 0;
 
     private:
         std::atomic<bool> _active{ false };
@@ -79,13 +79,13 @@ namespace InTheirShoes {
         // conditions asked of the Dragonborn. nullopt when the player's own membership is the answer. Any thread.
         std::optional<std::int8_t> GetDragonbornFactionRank(const RE::TESFaction* a_faction) const;
 
-        void Save(Serialization::Serde* a_serde) const override;
+        void Save(Serialization::Writer& a_writer) const override;
 
     protected:
         void OnBegin(RE::Actor* a_donor, RE::PlayerCharacter* a_player) override;
         void OnEnd(RE::Actor* a_donor, RE::PlayerCharacter* a_player) override;
         void OnClear() override;
-        bool OnLoad(Serialization::Serde* a_serde) override;
+        bool OnLoad(Serialization::Reader& a_reader) override;
 
     private:
         // Guards _dragonborn, which the condition hooks read

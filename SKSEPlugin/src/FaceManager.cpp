@@ -202,11 +202,9 @@ namespace InTheirShoes {
         snapshot.race = npc->GetRace();
         snapshot.skin = npc->skin;
         snapshot.farSkin = npc->farSkin;
-        if (Forms::IsPlayerBase(npc)) {
-            snapshot.faceNPC = nullptr;
-        } else {
-            snapshot.faceNPC = (npc->faceNPC && npc->faceNPC != npc) ? npc->faceNPC : npc;
-        }
+        // None for the player's own base record: it is the target snapshots are applied to
+        auto* faceNPC = npc->faceNPC ? npc->faceNPC : npc;
+        snapshot.faceNPC = Forms::IsPlayerBase(npc) || Forms::IsPlayerBase(faceNPC) ? nullptr : faceNPC;
         const char* dispName = a_actor->GetDisplayFullName();
         if (dispName && dispName[0] != '\0') {
             snapshot.fullName = dispName;

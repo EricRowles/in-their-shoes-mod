@@ -2,7 +2,6 @@
 #include "Serialization.h"
 #include "AliasSwapManager.h"
 #include "FaceManager.h"
-#include "Forms.h"
 #include "ImpersonationManager.h"
 #include "Lifecycle.h"
 #include "SessionStash.h"
@@ -11,244 +10,137 @@
 namespace InTheirShoes::Serialization {
 
     namespace {
-        // Guards against allocating from a corrupt length
         constexpr std::uint32_t kMaxStringLength = 1024;
         // A preset with every head part sculpted is a few hundred KB
         constexpr std::uint32_t kMaxRaceMenuPresetLength = 64 * 1024 * 1024;
-
-        void WriteString(Serde* a_serde, std::string_view a_str) {
-            Write(a_serde, static_cast<std::uint32_t>(a_str.size()));
-            if (!a_str.empty()) {
-                a_serde->WriteRecordData(a_str.data(), static_cast<std::uint32_t>(a_str.size()));
-            }
-        }
-
-        bool ReadString(Serde* a_serde, std::string& a_out, std::uint32_t a_maxLength) {
-            std::uint32_t length = 0;
-            if (!Read(a_serde, length) || length > a_maxLength) return false;
-            a_out.resize(length);
-            return length == 0 || a_serde->ReadRecordData(a_out.data(), length) == length;
-        }
-
-        bool ReadString(Serde* a_serde, RE::BSFixedString& a_out) {
-            std::string str;
-            if (!ReadString(a_serde, str, kMaxStringLength)) return false;
-            if (!str.empty()) {
-                a_out = str.c_str();
-            }
-            return true;
-        }
 
         // --- Appearance (part of 'BASE', and the whole of 'DFAC') ---
 
         // Tint colors are saved as their three floats
         static_assert(sizeof(RE::NiColor) == 3 * sizeof(float));
 
-        void WriteTintLayers(Serde* a_serde, const std::vector<RE::TESNPC::Layer>& a_layers) {
-            WriteList(a_serde, a_layers, [&](const RE::TESNPC::Layer& a_layer) { Write(a_serde, a_layer); });
-        }
-
-        bool ReadTintLayers(Serde* a_serde, std::vector<RE::TESNPC::Layer>& a_out) {
-            return ReadList(a_serde, [&] {
-                RE::TESNPC::Layer layer{};
-                if (!Read(a_serde, layer)) return false;
-                a_out.push_back(layer);
-                return true;
-            });
-        }
-
-        void WriteFaceSnapshot(Serde* a_serde, const FaceSnapshot& a_face) {
-            // The player's own base record is saved as none: it is the target the snapshot is applied to
-            const bool faceIsPlayer = Forms::IsPlayerBase(a_face.faceNPC);
-            WriteForm(a_serde, a_face.race);
-            WriteForm(a_serde, faceIsPlayer ? nullptr : a_face.faceNPC);
-            WriteForm(a_serde, a_face.hairColor);
-            WriteForm(a_serde, a_face.voiceType);
-            Write(a_serde, a_face.bodyTintColor);
-            Write(a_serde, a_face.height);
-            Write(a_serde, a_face.scale);
-            Write(a_serde, a_face.weight);
-            Write(a_serde, static_cast<std::uint8_t>(a_face.sex));
-            Write(a_serde, a_face.morphs);
-            Write(a_serde, a_face.parts);
-            WriteList(a_serde, a_face.headParts, [&](const RE::BGSHeadPart* a_part) { WriteForm(a_serde, a_part); });
-            Write(a_serde, a_face.hasHairTintColor);
-            Write(a_serde, a_face.hairTintColor);
-            WriteTintLayers(a_serde, a_face.tintLayers);
-            Write(a_serde, a_face.hasSkinTintColor);
-            Write(a_serde, a_face.skinTintColor);
-            WriteString(a_serde, a_face.fullName.c_str());
-            WriteForm(a_serde, a_face.faceDetails);
-            WriteForm(a_serde, a_face.skin);
-            WriteForm(a_serde, a_face.farSkin);
-        }
-
-        bool ReadFaceSnapshot(Serde* a_serde, FaceSnapshot& a_out) {
-            std::uint8_t sex = 0;
-            const bool ok =
-                ReadForm(a_serde, a_out.race) &&
-                ReadForm(a_serde, a_out.faceNPC) &&
-                ReadForm(a_serde, a_out.hairColor) &&
-                ReadForm(a_serde, a_out.voiceType) &&
-                Read(a_serde, a_out.bodyTintColor) &&
-                Read(a_serde, a_out.height) &&
-                Read(a_serde, a_out.scale) &&
-                Read(a_serde, a_out.weight) &&
-                Read(a_serde, sex) &&
-                Read(a_serde, a_out.morphs) &&
-                Read(a_serde, a_out.parts) &&
-                ReadList(a_serde, [&] {
-                    RE::BGSHeadPart* part = nullptr;
-                    if (!ReadForm(a_serde, part)) return false;
-                    if (part) a_out.headParts.push_back(part);
-                    return true;
-                }) &&
-                Read(a_serde, a_out.hasHairTintColor) &&
-                Read(a_serde, a_out.hairTintColor) &&
-                ReadTintLayers(a_serde, a_out.tintLayers) &&
-                Read(a_serde, a_out.hasSkinTintColor) &&
-                Read(a_serde, a_out.skinTintColor) &&
-                ReadString(a_serde, a_out.fullName) &&
-                ReadForm(a_serde, a_out.faceDetails) &&
-                ReadForm(a_serde, a_out.skin) &&
-                ReadForm(a_serde, a_out.farSkin);
-            a_out.sex = static_cast<RE::SEX>(sex);
-            return ok;
+        bool FaceFields(auto& a_ar, auto& a_face) {
+            return a_ar.Form(a_face.race) &&
+                   a_ar.Form(a_face.faceNPC) &&
+                   a_ar.Form(a_face.hairColor) &&
+                   a_ar.Form(a_face.voiceType) &&
+                   a_ar.Raw(a_face.bodyTintColor) &&
+                   a_ar.Raw(a_face.height) &&
+                   a_ar.Raw(a_face.scale) &&
+                   a_ar.Raw(a_face.weight) &&
+                   a_ar.template RawAs<std::uint8_t>(a_face.sex) &&
+                   a_ar.Raw(a_face.morphs) &&
+                   a_ar.Raw(a_face.parts) &&
+                   a_ar.List(a_face.headParts, [](auto& a_itemAr, auto& a_part) { return a_itemAr.Form(a_part); },
+                       [](const RE::BGSHeadPart* a_part) { return a_part != nullptr; }) &&
+                   a_ar.Raw(a_face.hasHairTintColor) &&
+                   a_ar.Raw(a_face.hairTintColor) &&
+                   RawList(a_ar, a_face.tintLayers) &&
+                   a_ar.Raw(a_face.hasSkinTintColor) &&
+                   a_ar.Raw(a_face.skinTintColor) &&
+                   a_ar.String(a_face.fullName, kMaxStringLength) &&
+                   a_ar.Form(a_face.faceDetails) &&
+                   a_ar.Form(a_face.skin) &&
+                   a_ar.Form(a_face.farSkin);
         }
 
         // --- 'BASE': the Dragonborn's face, stats, spells and character progress ---
 
-        void WriteBaseline(Serde* a_serde, const Baseline& a_baseline) {
-            WriteFaceSnapshot(a_serde, a_baseline.face);
-            WriteList(a_serde, a_baseline.stats.baseValues, [&](const auto& a_entry) {
-                Write(a_serde, a_entry.first);
-                Write(a_serde, a_entry.second);
-            });
-            const auto& spells = a_baseline.spells;
-            WriteFormIDs(a_serde, spells.addedSpells);
-            WriteForm(a_serde, spells.leftSpell);
-            WriteForm(a_serde, spells.rightSpell);
-            WriteForm(a_serde, spells.shout);
-            WriteFormIDs(a_serde, spells.abilities);
-            const auto& progress = a_baseline.progress;
-            Write(a_serde, progress.level);
-            Write(a_serde, progress.perkPoints);
-            Write(a_serde, progress.skills);
-            WriteFormIDs(a_serde, progress.perks);
-        }
-
-        bool ReadBaseline(Serde* a_serde, Baseline& a_out) {
-            auto& spells = a_out.spells;
-            auto& progress = a_out.progress;
-            return ReadFaceSnapshot(a_serde, a_out.face) &&
-                   ReadList(a_serde, [&] {
-                       std::uint32_t av = 0;
-                       float value = 0.0f;
-                       if (!Read(a_serde, av) || !Read(a_serde, value)) return false;
-                       a_out.stats.baseValues[av] = value;
-                       return true;
+        bool BaselineFields(auto& a_ar, auto& a_baseline) {
+            auto& spells = a_baseline.spells;
+            auto& progress = a_baseline.progress;
+            return FaceFields(a_ar, a_baseline.face) &&
+                   a_ar.List(a_baseline.stats.baseValues, [](auto& a_itemAr, auto& a_entry) {
+                       return a_itemAr.Raw(a_entry.first) && a_itemAr.Raw(a_entry.second);
                    }) &&
-                   ReadFormIDs(a_serde, spells.addedSpells) &&
-                   ReadForm(a_serde, spells.leftSpell) &&
-                   ReadForm(a_serde, spells.rightSpell) &&
-                   ReadForm(a_serde, spells.shout) &&
-                   ReadFormIDs(a_serde, spells.abilities) &&
-                   Read(a_serde, progress.level) &&
-                   Read(a_serde, progress.perkPoints) &&
-                   Read(a_serde, progress.skills) &&
-                   ReadFormIDs(a_serde, progress.perks);
+                   FormIDList(a_ar, spells.addedSpells) &&
+                   a_ar.Form(spells.leftSpell) &&
+                   a_ar.Form(spells.rightSpell) &&
+                   a_ar.Form(spells.shout) &&
+                   FormIDList(a_ar, spells.abilities) &&
+                   a_ar.Raw(progress.level) &&
+                   a_ar.Raw(progress.perkPoints) &&
+                   a_ar.Raw(progress.skills) &&
+                   FormIDList(a_ar, progress.perks);
         }
 
         // --- 'SESS': donor, puppet, swapped aliases and donor quest items carried by the player ---
 
-        void WriteSession(Serde* a_serde) {
-            auto* donor = Session::GetSingleton()->GetDonor();
-            WriteForm(a_serde, donor);
-            WriteForm(a_serde, Session::GetSingleton()->GetPuppet());
-            WriteList(a_serde, AliasSwapManager::GetSingleton()->GetSwappedAliases(), [&](const AliasSwapManager::SwappedAlias& a_alias) {
-                Write(a_serde, a_alias.questFormID);
-                Write(a_serde, a_alias.aliasID);
-                WriteFactionRanks(a_serde, a_alias.factions);
-            });
-            const auto& questItems = ImpersonationManager::GetSingleton()->GetDonorQuestItems();
-            WriteList(a_serde, questItems, [&](RE::FormID a_id) { Write(a_serde, a_id); });
-        }
-
-        bool ReadSession(Serde* a_serde) {
-            RE::FormID donorID = 0;
-            RE::Actor* puppet = nullptr;
+        struct SavedSession {
+            RE::Actor* donor{ nullptr };
+            RE::Actor* puppet{ nullptr };
             std::vector<AliasSwapManager::SwappedAlias> aliases;
             std::vector<RE::FormID> questItems;
-            const bool ok =
-                ReadFormID(a_serde, donorID) &&
-                ReadForm(a_serde, puppet) &&
-                ReadList(a_serde, [&] {
-                    AliasSwapManager::SwappedAlias alias;
-                    if (!ReadFormID(a_serde, alias.questFormID) || !Read(a_serde, alias.aliasID) ||
-                        !ReadFactionRanks(a_serde, alias.factions)) {
-                        return false;
-                    }
-                    if (alias.questFormID != 0) aliases.push_back(alias);
-                    return true;
-                }) &&
-                ReadFormIDs(a_serde, questItems);
-            if (!ok) return false;
+        };
 
-            auto* donor = donorID != 0 ? RE::TESForm::LookupByID<RE::Actor>(donorID) : nullptr;
-            ImpersonationManager::GetSingleton()->RestoreSession(donor, puppet, std::move(aliases),
-                std::unordered_set<RE::FormID>(questItems.begin(), questItems.end()));
-            return true;
+        bool SessionFields(auto& a_ar, auto& a_session) {
+            return a_ar.Form(a_session.donor) &&
+                   a_ar.Form(a_session.puppet) &&
+                   a_ar.List(a_session.aliases, [](auto& a_itemAr, auto& a_alias) {
+                       return a_itemAr.FormID(a_alias.questFormID) && a_itemAr.Raw(a_alias.aliasID) && FactionRankList(a_itemAr, a_alias.factions);
+                   }, [](const AliasSwapManager::SwappedAlias& a_alias) { return a_alias.questFormID != 0; }) &&
+                   FormIDList(a_ar, a_session.questItems);
         }
 
-        // --- 'SETT': the MCM's settings ---
-
-        void WriteSettings(Serde* a_serde) {
-            const auto& settings = *Settings::GetSingleton();
-            for (std::size_t i = 0; i < Settings::kCount; ++i) {
-                Write(a_serde, settings.Get(static_cast<Settings::Id>(i)));
-            }
+        SavedSession GetSession() {
+            const auto& questItems = ImpersonationManager::GetSingleton()->GetDonorQuestItems();
+            return { Session::GetSingleton()->GetDonor(), Session::GetSingleton()->GetPuppet(),
+                AliasSwapManager::GetSingleton()->GetSwappedAliases(), { questItems.begin(), questItems.end() } };
         }
 
-        bool ReadSettings(Serde* a_serde) {
-            std::array<float, Settings::kCount> values{};
-            for (auto& value : values) {
-                if (!Read(a_serde, value)) return false;
+        void RestoreSession(SavedSession a_session) {
+            ImpersonationManager::GetSingleton()->RestoreSession(a_session.donor, a_session.puppet, std::move(a_session.aliases),
+                { a_session.questItems.begin(), a_session.questItems.end() });
+        }
+
+        // --- 'SETT': the MCM's settings, in Settings::Id's order ---
+
+        using SavedSettings = std::array<float, Settings::kCount>;
+
+        SavedSettings GetSettings() {
+            SavedSettings values{};
+            for (std::size_t i = 0; i < values.size(); ++i) {
+                values[i] = Settings::GetSingleton()->Get(static_cast<Settings::Id>(i));
             }
-            auto& settings = *Settings::GetSingleton();
-            for (std::size_t i = 0; i < Settings::kCount; ++i) {
-                settings.Set(static_cast<Settings::Id>(i), values[i]);
+            return values;
+        }
+
+        void RestoreSettings(const SavedSettings& a_values) {
+            for (std::size_t i = 0; i < a_values.size(); ++i) {
+                Settings::GetSingleton()->Set(static_cast<Settings::Id>(i), a_values[i]);
             }
-            return true;
         }
 
         // --- Callbacks ---
 
         void SaveCallback(Serde* a_serde) {
+            Writer writer(a_serde);
             if (a_serde->OpenRecord(kSettingsRecord, kSettingsVersion)) {
-                WriteSettings(a_serde);
+                writer.Raw(GetSettings());
             }
             auto& mgr = *ImpersonationManager::GetSingleton();
             if (const auto& baseline = mgr.GetBaseline(); baseline && a_serde->OpenRecord(kBaselineRecord, kBaselineVersion)) {
-                WriteBaseline(a_serde, *baseline);
+                BaselineFields(writer, *baseline);
                 // After the baseline, which these are read into
                 if (const auto& preset = baseline->face.raceMenuPreset; !preset.empty() && a_serde->OpenRecord(kRaceMenuRecord, kRaceMenuVersion)) {
-                    WriteString(a_serde, preset);
+                    writer.String(preset, kMaxRaceMenuPresetLength);
                 }
                 if (const auto& layers = baseline->face.playerTintLayers; !layers.empty() && a_serde->OpenRecord(kTintLayersRecord, kTintLayersVersion)) {
-                    WriteTintLayers(a_serde, layers);
+                    RawList(writer, layers);
                 }
             }
             const auto& session = *Session::GetSingleton();
             if (!session.IsActive() || !session.GetDonor()) return;
             if (a_serde->OpenRecord(kSessionRecord, kSessionVersion)) {
-                WriteSession(a_serde);
+                const auto saved = GetSession();
+                SessionFields(writer, saved);
             }
             if (const auto& donorFace = mgr.GetDonorFace(); donorFace && a_serde->OpenRecord(kDonorFaceRecord, kDonorFaceVersion)) {
-                WriteFaceSnapshot(a_serde, *donorFace);
+                FaceFields(writer, *donorFace);
             }
             for (const auto* stash : SessionStash::All()) {
                 if (stash->IsActive() && a_serde->OpenRecord(stash->record, stash->version)) {
-                    stash->Save(a_serde);
+                    stash->Save(writer);
                 }
             }
             SKSE::log::info("Saved the impersonation session.");
@@ -269,46 +161,58 @@ namespace InTheirShoes::Serialization {
         void LoadCallback(Serde* a_serde) {
             Lifecycle::OnGameRevert();
 
+            Reader reader(a_serde);
+            auto& mgr = *ImpersonationManager::GetSingleton();
             std::uint32_t type = 0;
             std::uint32_t version = 0;
             std::uint32_t length = 0;
             while (a_serde->GetNextRecordInfo(type, version, length)) {
                 switch (type) {
                     case kSettingsRecord:
-                        LoadRecord(version, kSettingsVersion, "settings"sv, [&] { return ReadSettings(a_serde); });
+                        LoadRecord(version, kSettingsVersion, "settings"sv, [&] {
+                            SavedSettings settings{};
+                            if (!reader.Raw(settings)) return false;
+                            RestoreSettings(settings);
+                            return true;
+                        });
                         break;
                     case kBaselineRecord:
                         LoadRecord(version, kBaselineVersion, "Dragonborn baseline"sv, [&] {
                             Baseline baseline;
-                            if (!ReadBaseline(a_serde, baseline)) return false;
-                            ImpersonationManager::GetSingleton()->SetBaseline(std::move(baseline));
+                            if (!BaselineFields(reader, baseline)) return false;
+                            mgr.SetBaseline(std::move(baseline));
                             return true;
                         });
                         break;
                     case kRaceMenuRecord:
                         LoadRecord(version, kRaceMenuVersion, "Dragonborn RaceMenu data"sv, [&] {
                             std::string preset;
-                            if (!ReadString(a_serde, preset, kMaxRaceMenuPresetLength)) return false;
-                            ImpersonationManager::GetSingleton()->SetBaselineRaceMenuPreset(std::move(preset));
+                            if (!reader.String(preset, kMaxRaceMenuPresetLength)) return false;
+                            mgr.SetBaselineRaceMenuPreset(std::move(preset));
                             return true;
                         });
                         break;
                     case kTintLayersRecord:
                         LoadRecord(version, kTintLayersVersion, "Dragonborn tints"sv, [&] {
                             std::vector<RE::TESNPC::Layer> layers;
-                            if (!ReadTintLayers(a_serde, layers)) return false;
-                            ImpersonationManager::GetSingleton()->SetBaselineTintLayers(std::move(layers));
+                            if (!RawList(reader, layers)) return false;
+                            mgr.SetBaselineTintLayers(std::move(layers));
                             return true;
                         });
                         break;
                     case kSessionRecord:
-                        LoadRecord(version, kSessionVersion, "session"sv, [&] { return ReadSession(a_serde); });
+                        LoadRecord(version, kSessionVersion, "session"sv, [&] {
+                            SavedSession session;
+                            if (!SessionFields(reader, session)) return false;
+                            RestoreSession(std::move(session));
+                            return true;
+                        });
                         break;
                     case kDonorFaceRecord:
                         LoadRecord(version, kDonorFaceVersion, "donor appearance"sv, [&] {
                             FaceSnapshot donorFace;
-                            if (!ReadFaceSnapshot(a_serde, donorFace)) return false;
-                            ImpersonationManager::GetSingleton()->SetDonorFace(std::move(donorFace));
+                            if (!FaceFields(reader, donorFace)) return false;
+                            mgr.SetDonorFace(std::move(donorFace));
                             return true;
                         });
                         break;
@@ -317,7 +221,7 @@ namespace InTheirShoes::Serialization {
                         auto it = std::ranges::find(stashes, type, &SessionStash::record);
                         if (it != stashes.end()) {
                             auto* stash = *it;
-                            LoadRecord(version, stash->version, stash->name, [&] { return stash->Load(a_serde); });
+                            LoadRecord(version, stash->version, stash->name, [&] { return stash->Load(reader); });
                         } else {
                             SKSE::log::warn("Unknown record type {:08X} in co-save", type);
                         }
