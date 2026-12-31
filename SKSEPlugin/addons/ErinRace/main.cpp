@@ -123,7 +123,7 @@ namespace InTheirShoes {
 
 SKSEPluginLoad(const SKSE::LoadInterface* a_skse) {
     SKSE::Init(a_skse, {
-        .logLevel = spdlog::level::info,
+        .logLevel = REX::ELogLevel::Info,
         .logPattern = "[%Y-%m-%d %H:%M:%S.%e] [%l] [%t] [%s:%#] %v",
     });
 

@@ -34,7 +34,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse) {
     // Init sets up the log (InTheirShoes.log, file and debugger output) and the hooks' trampoline. A logger made
     // before it was replaced, emptying the file.
     SKSE::Init(a_skse, {
-        .logLevel = spdlog::level::info,
+        .logLevel = REX::ELogLevel::Info,
         .logPattern = "[%Y-%m-%d %H:%M:%S.%e] [%l] [%t] [%s:%#] %v",
         .trampoline = true,
         .trampolineSize = InTheirShoes::HookUtil::kTrampolineSize,

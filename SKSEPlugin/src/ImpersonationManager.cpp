@@ -229,9 +229,7 @@ namespace InTheirShoes {
         // the furniture, as an NPC's would. Activate first sends beds to the sleep menu and crafting stations to
         // theirs; calling this directly skips the sleep menu (a crafting station still opens its menu once the
         // player is in). Fails if the furniture has no free marker or the player is already getting into furniture.
-        using UseFurniture_t = bool(RE::PlayerCharacter*, RE::TESObjectREFR*);
-        static REL::Relocation<UseFurniture_t> useFurniture{ REL::RelocationID(39411, 40486) };
-        const bool entering = useFurniture(player, furniture.get());
+        const bool entering = player->ActivateFurniture(furniture.get());
         SKSE::log::info("Player {} the donor's furniture {:08X}", entering ? "is getting into" : "couldn't get into",
             furniture->GetFormID());
         return entering;

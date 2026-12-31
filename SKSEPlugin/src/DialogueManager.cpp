@@ -15,6 +15,7 @@ namespace InTheirShoes {
     constexpr float kPuppetSpeakerClearSeconds = 1.0f;
 
     namespace {
+        // Queued by hand: the engine's SubtitleManager::AddSubtitle ignores the player as a speaker (AE 52626)
         void QueueSubtitle(RE::Actor* a_speaker, const RE::DialogueResponse* a_response) {
             if (a_response->text.empty()) return;
             auto* subMgr = RE::SubtitleManager::GetSingleton();

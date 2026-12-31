@@ -310,9 +310,8 @@ namespace InTheirShoes::NativeRedirect {
                 SKSE::log::warn("Couldn't load script type {}; its natives won't be redirected for the donor.", className);
                 continue;
             }
-            auto* funcs = type->GetMemberFuncIter();
-            for (std::uint32_t i = 0; i < type->GetNumMemberFuncs(); ++i) {
-                auto* func = funcs[i].func.get();
+            for (const auto& info : type->GetMemberFuncSpan()) {
+                const auto* func = info.func.get();
                 if (!func || !func->GetIsNative() || func->GetIsStatic()) continue;
                 const auto vtable = *reinterpret_cast<const std::uintptr_t*>(func);
                 s_origMarshall.try_emplace(vtable, reinterpret_cast<MarshallAndDispatch_t* const*>(vtable)[kMarshallAndDispatchIndex]);
