@@ -39,6 +39,9 @@ namespace InTheirShoes {
         // 3D Rendered Skin Tint Color
         RE::NiColor skinTintColor{ 0.0f, 0.0f, 0.0f };
         bool hasSkinTintColor{ false };
+
+        // RaceMenu's own data (RaceMenu::CapturePreset); empty without RaceMenu
+        std::string raceMenuPreset;
     };
 
     // Appearance capture/apply. The Dragonborn's saved appearance lives in ImpersonationManager's Baseline.
@@ -51,6 +54,9 @@ namespace InTheirShoes {
 
         // Puts back only the snapshot's skin and hair colors, on the actor's current 3D
         void ReapplyTints(RE::Actor* a_actor, const FaceSnapshot& a_snapshot);
+
+        // Hides the player's makeup, war paint and dirt. Applying the Dragonborn's RaceMenu preset brings them back.
+        void HidePlayerMakeup();
     }
 
 }

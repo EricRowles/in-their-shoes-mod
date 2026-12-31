@@ -31,8 +31,8 @@ namespace InTheirShoes {
         void Initialize();
         void Tick();
 
-        // BSTEventSink<SKSE::NiNodeUpdateEvent>: puts the donor's skin and hair back after the player's 3D is
-        // rebuilt (#14)
+        // BSTEventSink<SKSE::NiNodeUpdateEvent>: puts the skin and hair colors back after the player's or the puppet's
+        // 3D is rebuilt (#14, #57)
         RE::BSEventNotifyControl ProcessEvent(const SKSE::NiNodeUpdateEvent* a_event, RE::BSTEventSource<SKSE::NiNodeUpdateEvent>* a_eventSource) override;
 
         // Impersonate and Revert return "" on success, otherwise why they failed (shown to the player).
@@ -60,6 +60,8 @@ namespace InTheirShoes {
         // Serialization
         const std::optional<Baseline>& GetBaseline() const { return _baseline; }
         void SetBaseline(Baseline a_baseline);
+        // Saved in a record of its own, read after the baseline
+        void SetBaselineRaceMenuPreset(std::string a_preset);
         // The donor's appearance as captured when impersonation began (rendered tints included)
         const std::optional<FaceSnapshot>& GetDonorFace() const { return _donorFace; }
         void SetDonorFace(FaceSnapshot a_face) { _donorFace = std::move(a_face); }
@@ -83,6 +85,8 @@ namespace InTheirShoes {
 
         static bool IsPlayerTransformed();
         void CaptureBaseline(RE::Actor* a_player);
+        // Whether the Dragonborn's RaceMenu data can be put back, so the player's may be replaced with the donor's
+        bool HasRaceMenuBaseline() const { return _baseline && !_baseline->face.raceMenuPreset.empty(); }
         void BeginSession(RE::Actor* a_donor);
         void EndSession();
         void ReturnStateToDonor(RE::Actor* a_donor);

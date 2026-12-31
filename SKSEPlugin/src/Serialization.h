@@ -25,6 +25,10 @@ namespace InTheirShoes::Serialization {
     // The donor's appearance as captured when impersonation began
     inline constexpr std::uint32_t kDonorFaceRecord = 'DFAC';
     inline constexpr std::uint32_t kDonorFaceVersion = 1;
+    // The Dragonborn's RaceMenu data. RaceMenu saves extra face sliders and sculpts only for the player, who has the
+    // donor's during the session (#57).
+    inline constexpr std::uint32_t kRaceMenuRecord = 'RMNU';
+    inline constexpr std::uint32_t kRaceMenuVersion = 1;
     // The MCM's settings (Settings)
     inline constexpr std::uint32_t kSettingsRecord = 'SETT';
     inline constexpr std::uint32_t kSettingsVersion = 1;

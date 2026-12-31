@@ -2,6 +2,7 @@
 #include "FaceManager.h"
 #include "Forms.h"
 #include "ActorHooks.h"
+#include "RaceMenu.h"
 
 #include <algorithm>
 
@@ -180,8 +181,8 @@ namespace InTheirShoes {
         }
         snapshot.height = npc->height;
 
-        auto* extraScale = a_actor->extraList.GetByType<RE::ExtraScale>();
-        snapshot.scale = extraScale ? extraScale->scale : 1.0f;
+        // What SetScale sets, as a percentage. GetScale also includes the race's and the record's heights.
+        snapshot.scale = static_cast<float>(a_actor->GetReferenceRuntimeData().refScale) / 100.0f;
 
         snapshot.weight = npc->weight;
         snapshot.sex = npc->GetSex();
@@ -299,6 +300,9 @@ namespace InTheirShoes {
             targetNPC->actorData.actorBaseFlags.reset(RE::ACTOR_BASE_DATA::Flag::kFemale);
         }
 
+        // RaceMenu's data: read for the race and sex set above, and partly overwritten by the steps below
+        const bool raceMenuApplied = a_update3D && RaceMenu::ApplyPreset(a_targetActor, a_snapshot.raceMenuPreset);
+
         if (a_asPuppet) {
             targetNPC->voiceType = nullptr;
         } else {
@@ -366,14 +370,18 @@ namespace InTheirShoes {
 
         if (a_update3D) {
             // Queue kSkeleton so the reset loads animations for the new sex and race, as the sexchange command does
-            // (IDs 22108, 39907). (#40)
-            if (bodyChanges) {
+            // (IDs 22108, 39907). (#40) Also when RaceMenu's bone transforms were replaced: it doesn't undo the
+            // removed ones on the bones of a loaded skeleton. (#57)
+            if (bodyChanges || raceMenuApplied) {
                 if (auto* process = a_targetActor->GetActorRuntimeData().currentProcess; process && process->middleHigh) {
                     process->middleHigh->update3DModel.set(RE::RESET_3D_FLAGS::kSkeleton);
                 }
             }
             a_targetActor->DoReset3D(true);
             a_targetActor->Update3DModel();
+            if (raceMenuApplied) {
+                RaceMenu::UpdateTransforms(a_targetActor);
+            }
             a_targetActor->UpdateHairColor();
             a_targetActor->UpdateSkinColor();
 
@@ -390,6 +398,16 @@ namespace InTheirShoes {
         );
 
         return true;
+    }
+
+    void FaceManager::HidePlayerMakeup() {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!player || REL::Module::IsVR()) return;
+        for (auto* mask : player->GetPlayerRuntimeData().tintMasks) {
+            if (mask && mask->type != RE::TintMask::Type::kSkinTone) {
+                mask->alpha = 0.0f;
+            }
+        }
     }
 
     void FaceManager::ReapplyTints(RE::Actor* a_actor, const FaceSnapshot& a_snapshot) {

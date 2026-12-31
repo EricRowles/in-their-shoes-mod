@@ -7,6 +7,7 @@
 #include "Forms.h"
 #include "GameUtil.h"
 #include "Lifecycle.h"
+#include "RaceMenu.h"
 #include "Settings.h"
 
 namespace InTheirShoes {
@@ -65,12 +66,28 @@ namespace InTheirShoes {
     RE::BSEventNotifyControl ImpersonationManager::ProcessEvent(const SKSE::NiNodeUpdateEvent* a_event, RE::BSTEventSource<SKSE::NiNodeUpdateEvent>*) {
         // RaceMenu writes the Dragonborn's tints back on load and 3D load, replacing the donor's skin (#14). Reapply
         // the donor's once that update rebuilds the 3D. May arrive off the main thread: reads only Session.
-        if (!a_event || a_event->reference != GetPlayer() || !IsActive()) {
+        if (!a_event || !a_event->reference || !IsActive()) {
+            return RE::BSEventNotifyControl::kContinue;
+        }
+        if (a_event->reference == GetPuppet()) {
+            // Applying a RaceMenu preset queues a rebuild, which drops the rendered tints ApplySnapshot set (#57)
+            SKSE::GetTaskInterface()->AddTask([]() {
+                auto& self = *GetSingleton();
+                if (auto* puppet = GetPuppet(); IsActive() && puppet && self._baseline) {
+                    FaceManager::ReapplyTints(puppet, self._baseline->face);
+                }
+            });
+            return RE::BSEventNotifyControl::kContinue;
+        }
+        if (a_event->reference != GetPlayer()) {
             return RE::BSEventNotifyControl::kContinue;
         }
         SKSE::GetTaskInterface()->AddTask([]() {
             auto& self = *GetSingleton();
             if (IsActive() && self._donorFace) {
+                if (self.HasRaceMenuBaseline()) {
+                    FaceManager::HidePlayerMakeup();
+                }
                 FaceManager::ReapplyTints(GetPlayer(), *self._donorFace);
                 SKSE::log::info("Reapplied the donor's skin and hair colors after the player's 3D was updated");
             }
@@ -99,10 +116,17 @@ namespace InTheirShoes {
         Session::GetSingleton()->SetOrigPlayerVoiceType(_baseline->face.voiceType);
     }
 
+    void ImpersonationManager::SetBaselineRaceMenuPreset(std::string a_preset) {
+        if (_baseline) {
+            _baseline->face.raceMenuPreset = std::move(a_preset);
+        }
+    }
+
     void ImpersonationManager::CaptureBaseline(RE::Actor* a_player) {
         Baseline baseline;
         if (auto face = FaceManager::CaptureSnapshot(a_player)) {
             baseline.face = std::move(*face);
+            baseline.face.raceMenuPreset = RaceMenu::CapturePreset(a_player);
         }
         if (auto stats = StatManager::CaptureSnapshot(a_player)) {
             baseline.stats = std::move(*stats);
@@ -160,7 +184,14 @@ namespace InTheirShoes {
         // loaded, and on a later load it is parked out of sight
         _donorFace = FaceManager::CaptureSnapshot(a_donor);
         if (_donorFace) {
+            if (HasRaceMenuBaseline()) {
+                _donorFace->raceMenuPreset = RaceMenu::CapturePreset(a_donor);
+                // The masks are made for the Dragonborn's race's face
+                FaceManager::HidePlayerMakeup();
+            }
             FaceManager::ApplySnapshot(player, *_donorFace);
+            // Only needed once: from here RaceMenu saves it with the player
+            _donorFace->raceMenuPreset.clear();
         } else {
             SKSE::log::error("Failed to capture the appearance of donor {:08X}.", a_donor->GetFormID());
         }

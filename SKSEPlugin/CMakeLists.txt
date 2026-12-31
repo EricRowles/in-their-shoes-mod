@@ -42,6 +42,8 @@ add_library(${PROJECT_NAME} SHARED
     src/AliasSwapManager.cpp
     src/FaceManager.h
     src/FaceManager.cpp
+    src/RaceMenu.h
+    src/RaceMenu.cpp
     src/InventoryManager.h
     src/InventoryManager.cpp
     src/StatManager.h
