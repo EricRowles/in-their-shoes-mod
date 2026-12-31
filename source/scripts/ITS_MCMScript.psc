@@ -19,7 +19,7 @@ Int Function GetVersion()
 	Return 2
 EndFunction
 
-; Default, then the ITS_PackageManager aliases in alias ID order (the plugin's IdleAIPackage range matches)
+; Default, then the plugin's Forms::idlePackages in order (its IdleAIPackage range matches)
 String[] Function GetIdlePackageNames()
 	String[] names = new String[3]
 	names[0] = "Default"

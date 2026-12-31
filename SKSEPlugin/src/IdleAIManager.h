@@ -30,8 +30,8 @@ namespace InTheirShoes {
         void OnImpersonationChanged();
         // A ForceGreet package that opened the conversation has greeted: its procedure now reports done
         void OnSelfDialogueEnded();
-        // The MCM's idle package (Settings::GetIdlePackage): 0 runs the donor's own packages, n puts the player in
-        // ITS_PackageManager's alias n - 1 while idle AI runs, whose package outranks the donor's (its quests' too)
+        // The MCM's idle package (Settings::GetIdlePackage): 0 runs the donor's own packages, n runs
+        // Forms::idlePackages[n - 1], which outranks the donor's (its quests' too)
         void OnIdlePackageChanged();
         void OnPostLoadGame();
         // Engages idle AI on the next frame nothing blocks it, rather than after the idle timeout, so the player
@@ -102,16 +102,15 @@ namespace InTheirShoes {
         void ReleaseGreetedPackage();
         void LogRunningPackage();
 
-        // The ITS_PackageManager alias the player should be in (-1 for none)
-        std::int32_t DesiredAliasID() const;
-        // Puts the player in the desired alias only, if that changed (or always, with a_force)
-        void ApplyIdlePackage(bool a_force = false);
+        // Sets _pickedPackage from the MCM's setting and what is running, and re-evaluates if it changed
+        void UpdatePickedPackage();
 
         static std::uint64_t Hook_ForceGreet_Execute(void* a_this, RE::IProcedureTreeItem::ExecStateContext* a_execState);
         using ForceGreet_Execute_t = std::uint64_t(void*, RE::IProcedureTreeItem::ExecStateContext*);
         inline static REL::Relocation<ForceGreet_Execute_t> _origForceGreetExecute;
 
-        // The player's alias packages (the donor's swapped aliases) only count while idle AI runs; see the definition
+        // The player's highest-priority package: the MCM's, else the donor's swapped aliases' while idle AI runs; see
+        // the definition
         static RE::TESPackage* Hook_Player_CheckForCurrentAliasPackage(RE::Actor* a_this);
         using CheckForCurrentAliasPackage_t = RE::TESPackage*(RE::Actor*);
         inline static REL::Relocation<CheckForCurrentAliasPackage_t> _origPlayerCheckForCurrentAliasPackage;
@@ -127,6 +126,8 @@ namespace InTheirShoes {
         // A ForceGreet package that has had its conversation, and the scene it runs in (0 for none). Its
         // procedure reports done until the scene ends or the player runs another package. The hooks read it.
         std::atomic<RE::FormID> _greetedPackage{ 0 };
+        // The package picked in the MCM, while it should run
+        std::atomic<RE::TESPackage*> _pickedPackage{ nullptr };
 
         // --- Main thread ---
         // Idle AI turned AI-driven on (PlayerCharacter::SetAIDriven) and hasn't turned it off
@@ -157,11 +158,8 @@ namespace InTheirShoes {
         };
         // The scene phase the packages were last synced for, so a new phase syncs at once
         ScenePhase _syncedScenePhase{};
-        // The player runs scene package actions, so the MCM's idle package alias is released until they end
+        // The player runs scene package actions, so the MCM's idle package is set aside until they end
         bool _scenePackagesRunning{ false };
-
-        // The ITS_PackageManager alias the player was last put in (-1 for none)
-        std::int32_t _appliedAliasID{ -1 };
     };
 
 }

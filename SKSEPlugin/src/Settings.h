@@ -18,7 +18,7 @@ namespace InTheirShoes {
         enum class Id : std::uint32_t {
             kIdleAIEnabled,
             kIdleTimeout,           // Seconds of game time
-            kIdlePackage,           // 0 runs the donor's own packages; n puts the player in ITS_PackageManager's alias n - 1
+            kIdlePackage,           // 0 runs the donor's own packages; n runs Forms::idlePackages[n - 1]
             kNPCVoiceEnabled,
             kIdleChatterInterval,   // Seconds of game time
             kNativeRedirectEnabled,

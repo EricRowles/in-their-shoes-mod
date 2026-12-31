@@ -147,14 +147,6 @@ namespace InTheirShoes {
             return !contexts.empty() && contexts.back() == RE::UserEvents::INPUT_CONTEXT_ID::kGameplay;
         }
 
-        // What ReferenceAlias.Clear does (its native, AE 55286, calls this). The SE ID sits next to ForceRefIntoAlias's,
-        // as in AE; it was matched by function layout, not tested on SE.
-        void ClearAlias(RE::TESQuest* a_quest, RE::BGSBaseAlias* a_alias) {
-            using ClearAlias_t = void(RE::TESQuest*, RE::BGSBaseAlias*);
-            static REL::Relocation<ClearAlias_t> clearAlias{ RELOCATION_ID(24522, 25051) };
-            clearAlias(a_quest, a_alias);
-        }
-
         RE::BSFixedString UserEventName(const RE::ButtonEvent* a_button) {
             RE::BSFixedString name = a_button->QUserEvent();
             auto* controlMap = RE::ControlMap::GetSingleton();
@@ -214,11 +206,16 @@ namespace InTheirShoes {
         SKSE::log::info("Hooked PlayerCharacter::CheckForCurrentAliasPackage (0x49)");
     }
 
+    // The engine asks this first when it picks an actor's package (AE 37172), and runs whatever it returns: nothing
+    // ties the package to an alias. So the MCM's package is returned here, which outranks every other package.
     // Swapped aliases' packages made a player using furniture stand up while not AI-driven (#42), so none is
-    // picked unless idle AI runs. Runs on AI threads: reads only Session and an atomic.
+    // picked unless idle AI runs. Runs on AI threads: reads only Session and atomics.
     RE::TESPackage* IdleAIManager::Hook_Player_CheckForCurrentAliasPackage(RE::Actor* a_this) {
-        if (Session::GetSingleton()->IsActive() && !IdleAIManager::GetSingleton()->_running.load()) {
-            return nullptr;
+        if (Session::GetSingleton()->IsActive()) {
+            const auto& self = *IdleAIManager::GetSingleton();
+            if (!self._running.load()) return nullptr;
+            // The original has no package for the dead either
+            if (auto* picked = self._pickedPackage.load(); picked && !a_this->IsDead()) return picked;
         }
         return _origPlayerCheckForCurrentAliasPackage(a_this);
     }
@@ -352,9 +349,7 @@ namespace InTheirShoes {
             HandleSelfDialogueEnded();
         }
         if (requests & kPackageChanged) {
-            const auto index = Settings::GetSingleton()->GetIdlePackage();
-            SKSE::log::info("Idle AI package: {}", index > 0 ? fmt::format("alias {}", index - 1) : "the donor's own"s);
-            ApplyIdlePackage();
+            UpdatePickedPackage();
         }
         if ((requests & kToggleRun) && IsRunning()) {
             PlayerMoveSpeed::ToggleAlwaysRun(a_player);
@@ -370,24 +365,14 @@ namespace InTheirShoes {
     }
 
     void IdleAIManager::HandlePostLoad(RE::PlayerCharacter* a_player) {
-        // A save made while idle AI ran keeps the player AI-driven and in a package alias (#35), and idle AI isn't
-        // running now. Ownership isn't saved, so AI-driven is taken to be idle AI's if the player is impersonating
-        // or in a package alias.
-        bool inPackageAlias = false;
-        if (auto* quest = Forms::idlePackageQuest) {
-            for (const auto* alias : quest->aliases) {
-                if (alias && quest->GetAliasedRef(alias->aliasID).get().get() == a_player) {
-                    inPackageAlias = true;
-                    break;
-                }
-            }
-        }
-        if (!inPackageAlias && !Session::GetSingleton()->IsActive()) return;
+        // A save made while idle AI ran keeps the player AI-driven (#35), and idle AI isn't running now. Ownership
+        // isn't saved, so AI-driven is taken to be idle AI's if the player is impersonating.
+        if (!Session::GetSingleton()->IsActive()) return;
         if (a_player->GetPlayerRuntimeData().playerFlags.aiControlledPackage) {
             a_player->SetAIDriven(false);
             SKSE::log::info("Turned off AI-driven saved while idle AI ran");
         }
-        ApplyIdlePackage(true);
+        a_player->EvaluatePackage(false, false);
     }
 
     void IdleAIManager::Engage(RE::PlayerCharacter* a_player) {
@@ -403,7 +388,7 @@ namespace InTheirShoes {
             _syncedScenePhase = {};
         }
 
-        // The packages and the package alias are in place before AI-driven turns on, so the player doesn't briefly
+        // The packages are in place before AI-driven turns on, so the player doesn't briefly
         // run the wrong package
         SyncDonorPackagesToPlayer();
         a_player->AllowBleedoutDialogue(true);
@@ -430,7 +415,7 @@ namespace InTheirShoes {
             a_player->SetAIDriven(false);
             _owned = false;
         }
-        ApplyIdlePackage();
+        UpdatePickedPackage();
         ClearPlayerPackages();
         a_player->EvaluatePackage(false, false);
         _loggedPackage.Reset();
@@ -618,36 +603,16 @@ namespace InTheirShoes {
         Post(kPostLoad);
     }
 
-    std::int32_t IdleAIManager::DesiredAliasID() const {
-        // While scene package actions run, the alias is left empty so it doesn't outrank them
-        const auto index = Settings::GetSingleton()->GetIdlePackage();
-        const auto* quest = Forms::idlePackageQuest;
-        if (!IsRunning() || _scenePackagesRunning || !quest || index <= 0 || static_cast<std::size_t>(index) > quest->aliases.size()) {
-            return -1;
+    void IdleAIManager::UpdatePickedPackage() {
+        const auto index = static_cast<std::size_t>(Settings::GetSingleton()->GetIdlePackage());
+        // Scene package actions come from the player's base record, which the picked package would outrank
+        const bool applies = IsRunning() && !_scenePackagesRunning && index > 0 && index <= Forms::idlePackages.size();
+        auto* picked = applies ? Forms::idlePackages[index - 1] : nullptr;
+        if (_pickedPackage.exchange(picked) == picked) return;
+        if (auto* player = RE::PlayerCharacter::GetSingleton()) {
+            player->EvaluatePackage(false, false);
         }
-        return index - 1;
-    }
-
-    void IdleAIManager::ApplyIdlePackage(bool a_force) {
-        auto* quest = Forms::idlePackageQuest;
-        auto* player = RE::PlayerCharacter::GetSingleton();
-        const auto aliasID = DesiredAliasID();
-        if (!quest || !player || (aliasID == _appliedAliasID && !a_force)) return;
-        _appliedAliasID = aliasID;
-
-        if (aliasID >= 0 && !IsQuestRunning(quest)) {
-            quest->Start();
-        }
-        for (auto* alias : quest->aliases) {
-            if (alias && static_cast<std::int32_t>(alias->aliasID) != aliasID && quest->GetAliasedRef(alias->aliasID)) {
-                ClearAlias(quest, alias);
-            }
-        }
-        if (aliasID >= 0) {
-            quest->ForceRefIntoAlias(static_cast<std::uint32_t>(aliasID), player);
-        }
-        player->EvaluatePackage(false, false);
-        SKSE::log::info("Idle package alias: {}", aliasID);
+        SKSE::log::info("Idle package: {}", picked ? fmt::format("{:08X}, picked in the MCM", picked->GetFormID()) : "the donor's own"s);
     }
 
     void IdleAIManager::Clear() {
@@ -663,7 +628,7 @@ namespace InTheirShoes {
         _startNowUntil.reset();
         _lastIdleStopTime.reset();
         ClearPlayerPackages();
-        _appliedAliasID = -1;
+        _pickedPackage = nullptr;
         _greetAttemptPackage = 0;
         _greetingPackage = 0;
         _greetedPackage = 0;
@@ -684,8 +649,8 @@ namespace InTheirShoes {
         RetargetAliasPackagesToPuppet();
 
         // The donor's base packages go on the player's base record (ForceGreets retargeted to the puppet, other
-        // player-targeted ones skipped); swapped aliases apply theirs directly; the MCM's package alias outranks both.
-        // The scene's package actions for the player's aliases come first, with the MCM alias released while they run.
+        // player-targeted ones skipped); swapped aliases apply theirs directly; the MCM's package outranks both.
+        // The scene's package actions for the player's aliases come first, with the MCM's package set aside while they run.
         auto& retarget = *PackageRetarget::GetSingleton();
         auto scenePkgs = GetScenePackagesInCurrentPhase(GetPlayingScene(player), player);
         for (auto* pkg : scenePkgs) {
@@ -693,7 +658,7 @@ namespace InTheirShoes {
         }
         const auto scenePkgCount = scenePkgs.size();
         _scenePackagesRunning = scenePkgCount > 0;
-        ApplyIdlePackage();
+        UpdatePickedPackage();
 
         std::vector<RE::TESPackage*> donorPkgs = std::move(scenePkgs);
         auto addDonorPackage = [&](RE::TESPackage* a_pkg) {

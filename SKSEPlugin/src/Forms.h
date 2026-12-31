@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+
 namespace InTheirShoes::Forms {
 
     // The player's base record and reference, which have the same ID in every load order
@@ -20,21 +22,21 @@ namespace InTheirShoes::Forms {
     inline RE::SpellItem* revertSpell{ nullptr };          // ITS_RevertSpell
     inline RE::BGSOutfit* emptyOutfit{ nullptr };          // ITS_EmptyOutfit, given to unique donors
     inline RE::TESGlobal* puppetFollows{ nullptr };        // ITS_PuppetFollows, which gates the puppet's follow package
-    // ITS_PackageManager: one alias per idle AI package the MCM offers, filled with the player while it runs
-    inline RE::TESQuest* idlePackageQuest{ nullptr };
 
     // Skyrim.esm
     inline RE::TESFaction* playerFaction{ nullptr };  // The Dragonborn's own; owns their homes and belongings
     inline RE::TESQuest* playerWerewolfQuest{ nullptr };
+    // The idle AI packages the MCM offers besides the donor's own, in its order (ITS_MCMScript.GetIdlePackageNames)
+    inline std::array<RE::TESPackage*, 2> idlePackages{};
 
     // Dawnguard.esm
     inline RE::TESQuest* dlc1PlayerVampireQuest{ nullptr };  // Vampire Lord transformation
 
     void Resolve();
 
-    // The mod's own quests, which are never swapped to the player or used for idle chatter
+    // The mod's own quest, which is never swapped to the player or used for idle chatter
     inline bool IsModQuest(const RE::TESQuest* a_quest) {
-        return a_quest && (a_quest == itsQuest || a_quest == idlePackageQuest);
+        return a_quest && a_quest == itsQuest;
     }
 
 }
