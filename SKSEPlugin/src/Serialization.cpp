@@ -1,5 +1,6 @@
 #include "PCH.h"
 #include "Serialization.h"
+#include "ErinRace.h"
 #include "AliasSwapManager.h"
 #include "FaceManager.h"
 #include "Forms.h"
@@ -222,9 +223,12 @@ namespace InTheirShoes::Serialization {
             auto& mgr = *ImpersonationManager::GetSingleton();
             if (const auto& baseline = mgr.GetBaseline(); baseline && a_serde->OpenRecord(kBaselineRecord, kBaselineVersion)) {
                 WriteBaseline(a_serde, *baseline);
-                // After the baseline, which it is read into
+                // After the baseline, which these are read into
                 if (const auto& preset = baseline->face.raceMenuPreset; !preset.empty() && a_serde->OpenRecord(kRaceMenuRecord, kRaceMenuVersion)) {
                     WriteString(a_serde, preset);
+                }
+                if (const auto skin = baseline->face.erinSkin; skin != ErinRace::kNoSkin && a_serde->OpenRecord(kErinSkinRecord, kErinSkinVersion)) {
+                    Write(a_serde, skin);
                 }
             }
             const auto& session = *Session::GetSingleton();
@@ -279,6 +283,14 @@ namespace InTheirShoes::Serialization {
                             std::string preset;
                             if (!ReadString(a_serde, preset, kMaxRaceMenuPresetLength)) return false;
                             ImpersonationManager::GetSingleton()->SetBaselineRaceMenuPreset(std::move(preset));
+                            return true;
+                        });
+                        break;
+                    case kErinSkinRecord:
+                        LoadRecord(version, kErinSkinVersion, "Dragonborn Erin race skin"sv, [&] {
+                            std::int32_t skin = ErinRace::kNoSkin;
+                            if (!Read(a_serde, skin)) return false;
+                            ImpersonationManager::GetSingleton()->SetBaselineErinSkin(skin);
                             return true;
                         });
                         break;

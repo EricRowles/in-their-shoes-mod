@@ -3,6 +3,7 @@
 #include "ActorHooks.h"
 #include "AliasSwapManager.h"
 #include "DonorActivity.h"
+#include "ErinRace.h"
 #include "FaceManager.h"
 #include "Forms.h"
 #include "GameUtil.h"
@@ -75,6 +76,7 @@ namespace InTheirShoes {
                 auto& self = *GetSingleton();
                 if (auto* puppet = GetPuppet(); IsActive() && puppet && self._baseline) {
                     FaceManager::ReapplyTints(puppet, self._baseline->face);
+                    ErinRace::SetSkin(puppet, self._baseline->face.erinSkin);
                 }
             });
             return RE::BSEventNotifyControl::kContinue;
@@ -122,11 +124,18 @@ namespace InTheirShoes {
         }
     }
 
+    void ImpersonationManager::SetBaselineErinSkin(std::int32_t a_skin) {
+        if (_baseline) {
+            _baseline->face.erinSkin = a_skin;
+        }
+    }
+
     void ImpersonationManager::CaptureBaseline(RE::Actor* a_player) {
         Baseline baseline;
         if (auto face = FaceManager::CaptureSnapshot(a_player)) {
             baseline.face = std::move(*face);
             baseline.face.raceMenuPreset = RaceMenu::CapturePreset(a_player);
+            baseline.face.erinSkin = ErinRace::GetSkin(a_player);
         }
         if (auto stats = StatManager::CaptureSnapshot(a_player)) {
             baseline.stats = std::move(*stats);

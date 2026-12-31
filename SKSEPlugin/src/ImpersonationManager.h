@@ -62,6 +62,7 @@ namespace InTheirShoes {
         void SetBaseline(Baseline a_baseline);
         // Saved in a record of its own, read after the baseline
         void SetBaselineRaceMenuPreset(std::string a_preset);
+        void SetBaselineErinSkin(std::int32_t a_skin);
         // The donor's appearance as captured when impersonation began (rendered tints included)
         const std::optional<FaceSnapshot>& GetDonorFace() const { return _donorFace; }
         void SetDonorFace(FaceSnapshot a_face) { _donorFace = std::move(a_face); }

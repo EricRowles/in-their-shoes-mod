@@ -42,6 +42,9 @@ namespace InTheirShoes {
 
         // RaceMenu's own data (RaceMenu::CapturePreset); empty without RaceMenu
         std::string raceMenuPreset;
+
+        // The skin the Erin race's plugin paints on the actor (ErinRace::GetSkin); -1 for none
+        std::int32_t erinSkin{ -1 };
     };
 
     // Appearance capture/apply. The Dragonborn's saved appearance lives in ImpersonationManager's Baseline.

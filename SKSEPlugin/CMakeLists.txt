@@ -44,6 +44,9 @@ add_library(${PROJECT_NAME} SHARED
     src/FaceManager.cpp
     src/RaceMenu.h
     src/RaceMenu.cpp
+    src/NativeLookup.h
+    src/ErinRace.h
+    src/ErinRace.cpp
     src/InventoryManager.h
     src/InventoryManager.cpp
     src/StatManager.h

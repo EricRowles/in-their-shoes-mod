@@ -3,6 +3,7 @@
 #include "Forms.h"
 #include "ActorHooks.h"
 #include "RaceMenu.h"
+#include "ErinRace.h"
 
 #include <algorithm>
 
@@ -369,6 +370,9 @@ namespace InTheirShoes {
         ApplyTintColors(a_targetActor, targetNPC, a_snapshot, skinTint);
 
         if (a_update3D) {
+            if (a_targetActor->IsPlayerRef()) {
+                ErinRace::OnPlayerRaceChanged();
+            }
             // Queue kSkeleton so the reset loads animations for the new sex and race, as the sexchange command does
             // (IDs 22108, 39907). (#40) Also when RaceMenu's bone transforms were replaced: it doesn't undo the
             // removed ones on the bones of a loaded skeleton. (#57)

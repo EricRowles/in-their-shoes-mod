@@ -1,5 +1,6 @@
 #include "PCH.h"
 #include "RaceMenu.h"
+#include "NativeLookup.h"
 
 #include <filesystem>
 #include <fstream>
@@ -36,24 +37,11 @@ namespace InTheirShoes::RaceMenu {
             std::filesystem::remove(kPresetPath, error);
         }
 
-        // The C++ function behind a global native registered by an SKSE plugin, or null
+        // The C++ function behind one of RaceMenu's global natives, or null
         template <class Function>
         Function* FindNative(const char* a_script, const char* a_name, std::uint32_t a_paramCount) {
-            auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
-            RE::BSTSmartPointer<RE::BSScript::ObjectTypeInfo> type;
-            if (!vm || !vm->GetScriptObjectType(a_script, type) || !type || !type->IsLinkedValid()) return nullptr;
-
-            const RE::BSFixedString name(a_name);
-            const auto* functions = type->GetGlobalFuncIter();
-            for (std::uint32_t i = 0; i < type->GetNumGlobalFuncs(); ++i) {
-                const auto* function = functions[i].func.get();
-                if (!function || function->GetName() != name) continue;
-                if (!function->GetIsNative() || function->GetParamCount() != a_paramCount) return nullptr;
-                // SKSE's NativeFunction keeps its callback right after the engine's NativeFunctionBase
-                constexpr auto kCallback = sizeof(RE::BSScript::NF_util::NativeFunctionBase);
-                return *reinterpret_cast<Function* const*>(reinterpret_cast<std::uintptr_t>(function) + kCallback);
-            }
-            return nullptr;
+            const auto* callback = static_cast<Function* const*>(FindNativeCallback(a_script, a_name, a_paramCount));
+            return callback ? *callback : nullptr;
         }
 
         bool IsAvailable() {
