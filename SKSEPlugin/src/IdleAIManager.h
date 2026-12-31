@@ -12,7 +12,7 @@ namespace InTheirShoes {
     //
     // Threading (#45): the state is the main thread's. Only Update() reads and changes it, plus Clear(), which runs
     // during a load when no frame does. Other threads (the input sink, Papyrus natives, menu events) post requests
-    // that the next Update() handles. The force-greet and alias package hooks run on AI threads and read only atomics.
+    // that the next Update() handles. The alias package hook runs on AI threads and reads only atomics.
     //
     // Ownership: idle AI only turns AI-driven off if it turned it on itself. While something else (a scene, the
     // engine walking the player to furniture, another mod) has the player AI-driven, idle AI leaves it alone.
@@ -28,7 +28,6 @@ namespace InTheirShoes {
 
         // Requests from any thread, handled in the next Update()
         void OnImpersonationChanged();
-        // A ForceGreet package that opened the conversation has greeted: its procedure now reports done
         void OnSelfDialogueEnded();
         // The MCM's idle package (Settings::GetIdlePackage): 0 runs the donor's own packages, n runs
         // Forms::idlePackages[n - 1], which outranks the donor's (its quests' too)
@@ -77,7 +76,6 @@ namespace InTheirShoes {
         void Post(Request a_request) { _requests.fetch_or(a_request, std::memory_order_acq_rel); }
         void HandleRequests(RE::PlayerCharacter* a_player);
         void HandlePostLoad(RE::PlayerCharacter* a_player);
-        void HandleSelfDialogueEnded();
 
         bool IsRunning() const { return _running.load(); }
         void InstallHooks();
@@ -98,16 +96,10 @@ namespace InTheirShoes {
         void SyncDonorPackagesToPlayer();
         void ClearPlayerPackages();
         void RetargetAliasPackagesToPuppet();
-        void CheckForceGreetReachedPuppet();
-        void ReleaseGreetedPackage();
         void LogRunningPackage();
 
         // Sets _pickedPackage from the MCM's setting and what is running, and re-evaluates if it changed
         void UpdatePickedPackage();
-
-        static std::uint64_t Hook_ForceGreet_Execute(void* a_this, RE::IProcedureTreeItem::ExecStateContext* a_execState);
-        using ForceGreet_Execute_t = std::uint64_t(void*, RE::IProcedureTreeItem::ExecStateContext*);
-        inline static REL::Relocation<ForceGreet_Execute_t> _origForceGreetExecute;
 
         // The player's highest-priority package: the MCM's, else the donor's swapped aliases' while idle AI runs; see
         // the definition
@@ -123,9 +115,6 @@ namespace InTheirShoes {
         // --- Read by hooks on AI threads ---
         // Whether idle AI drives the player. Only the main thread changes it.
         std::atomic<bool> _running{ false };
-        // A ForceGreet package that has had its conversation, and the scene it runs in (0 for none). Its
-        // procedure reports done until the scene ends or the player runs another package. The hooks read it.
-        std::atomic<RE::FormID> _greetedPackage{ 0 };
         // The package picked in the MCM, while it should run
         std::atomic<RE::TESPackage*> _pickedPackage{ nullptr };
 
@@ -136,11 +125,6 @@ namespace InTheirShoes {
         float _idleSeconds{ 0.0f };
         LogOnChange<PlayerBusy> _blockedBy;
 
-        // The package that last tried to open self-dialogue at the puppet since idle AI engaged
-        RE::FormID _greetAttemptPackage{ 0 };
-        // The ForceGreet package whose arrival opened the current self-dialogue
-        RE::FormID _greetingPackage{ 0 };
-        RE::FormID _greetedScene{ 0 };
         // The running package and what it acts on (compared only, never dereferenced)
         LogOnChange<std::pair<RE::TESPackage*, RE::TESObjectREFR*>> _loggedPackage;
         GameClock::TimePoint _aiStartTime{};

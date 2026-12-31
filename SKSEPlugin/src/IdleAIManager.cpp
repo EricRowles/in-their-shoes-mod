@@ -2,7 +2,7 @@
 #include "IdleAIManager.h"
 #include "AliasSwapManager.h"
 #include "Session.h"
-#include "DialogueManager.h"
+#include "ForceGreet.h"
 #include "Forms.h"
 #include "GameClock.h"
 #include "GameUtil.h"
@@ -28,62 +28,6 @@ namespace InTheirShoes {
     constexpr float kStartNowSeconds = 5.0f;
 
     namespace {
-        // Procedures are told apart by vtable (CommonLib has no class for BGSProcedureForceGreet or
-        // BGSProcedureDialogue). Branches are matched by RTTI, so sequences (a branch subclass) are searched too (#46).
-        bool HasProcedureTreeProcedure(const RE::IProcedureTreeItem* a_item, std::uintptr_t a_procVtbl) {
-            if (!a_item) return false;
-            if (const auto* procItem = skyrim_cast<const RE::BGSProcedureTreeProcedure*>(a_item)) {
-                if (procItem->procedure && *reinterpret_cast<const std::uintptr_t*>(procItem->procedure) == a_procVtbl) {
-                    return true;
-                }
-            } else if (const auto* branch = skyrim_cast<const RE::BGSProcedureTreeBranch*>(a_item)) {
-                for (const auto* child : branch->conditions) {
-                    if (HasProcedureTreeProcedure(child, a_procVtbl)) {
-                        return true;
-                    }
-                }
-            }
-            return false;
-        }
-
-        bool HasProcedure(const RE::TESPackage* a_pkg, RE::PACKAGE_PROCEDURE_TYPE a_type, std::uintptr_t a_procVtbl) {
-            if (!a_pkg) return false;
-            if (a_pkg->procedureType == a_type) {
-                return true;
-            }
-            const auto* customData = skyrim_cast<const RE::TESCustomPackageData*>(a_pkg->data);
-            if (!customData) return false;
-            if (HasProcedureTreeProcedure(customData->procedureTree, a_procVtbl)) {
-                return true;
-            }
-            return customData->templateParent && HasProcedure(customData->templateParent, a_type, a_procVtbl);
-        }
-
-        bool HasForceGreetProcedure(const RE::TESPackage* a_pkg) {
-            static const std::uintptr_t kForceGreetVtbl = REL::Relocation<std::uintptr_t>(RE::VTABLE_BGSProcedureForceGreet[0]).address();
-            return HasProcedure(a_pkg, RE::PACKAGE_PROCEDURE_TYPE::kGreet, kForceGreetVtbl);
-        }
-
-        bool HasDialogueProcedure(const RE::TESPackage* a_pkg) {
-            static const std::uintptr_t kDialogueVtbl = REL::Relocation<std::uintptr_t>(RE::VTABLE_BGSProcedureDialogue[0]).address();
-            return HasProcedure(a_pkg, RE::PACKAGE_PROCEDURE_TYPE::kDialogue, kDialogueVtbl);
-        }
-
-        RE::TESTopic* GetForceGreetTopic(const RE::TESPackage* a_pkg) {
-            const auto* customData = a_pkg ? skyrim_cast<const RE::TESCustomPackageData*>(a_pkg->data) : nullptr;
-            if (!customData) return nullptr;
-
-            RE::TESTopic* topic = nullptr;
-            ForEachPackageInput<RE::BGSPackageDataTopic>(a_pkg, [&](RE::BGSPackageDataTopic* a_input) {
-                // kind 0 names a topic form; others index the engine's named topics
-                if (!topic && a_input->kind == 0 && a_input->topic) {
-                    topic = a_input->topic;
-                }
-            });
-            if (topic) return topic;
-            return customData->templateParent ? GetForceGreetTopic(customData->templateParent) : nullptr;
-        }
-
         // The default package list (DPLT) an NPC runs when none of its own packages apply: its own, its template's
         // (when it inherits it), else the game's DefaultMasterPackageList
         RE::BGSListForm* GetDefaultPackageList(RE::TESActorBase* a_base) {
@@ -109,33 +53,6 @@ namespace InTheirShoes {
             };
             auto* ui = RE::UI::GetSingleton();
             return ui && std::ranges::any_of(kMenus, [ui](std::string_view a_menu) { return ui->IsMenuOpen(a_menu); });
-        }
-
-        // Whether this ForceGreet procedure is the impersonating player's
-        bool IsPlayerForceGreet(const RE::IProcedureTreeItem::ExecStateContext* a_execState) {
-            return Session::GetSingleton()->IsActive() && a_execState && a_execState->context &&
-                   a_execState->context->actor == RE::PlayerCharacter::GetSingleton() && a_execState->nodeState;
-        }
-
-        // Ends a procedure as succeeded, ending its package, as the engine does (AE ID 29479)
-        void MarkProcedureSucceeded(RE::IProcedureTreeItem::ExecStateContext* a_execState) {
-            a_execState->isComplete = true;
-            a_execState->markedComplete = true;
-            if (a_execState->successCompletesPackage) {
-                a_execState->context->packageComplete = true;
-            }
-        }
-
-        // BGSProcedureForceGreet greets the handle at nodeState+0x20, which its InitExecState (AE ID 28696) fills with
-        // the player's (ID 403520) rather than reading a package target, so PackageRetarget can't reach it: the player
-        // spun in place greeting itself. Points it at the puppet. (PackageRetarget still handles the package's other
-        // inputs that name the player, such as a Travel branch's location.)
-        void RetargetForceGreetToPuppet(RE::IProcedureTreeItem::ExecStateContext* a_execState) {
-            constexpr std::uintptr_t kTargetHandleOffset = 0x20;
-            if (auto* puppet = Session::GetSingleton()->GetPuppet()) {
-                *reinterpret_cast<RE::ObjectRefHandle*>(reinterpret_cast<std::uintptr_t>(a_execState->nodeState) + kTargetHandleOffset) =
-                    puppet->GetHandle();
-            }
         }
 
         // Input is matched by user event, so rebinding and controllers work, and only in the gameplay context,
@@ -197,9 +114,7 @@ namespace InTheirShoes {
     }
 
     void IdleAIManager::InstallHooks() {
-        REL::Relocation<std::uintptr_t> forceGreetVtbl{ RE::VTABLE_BGSProcedureForceGreet[0] };
-        _origForceGreetExecute = forceGreetVtbl.write_vfunc(0x0C, &Hook_ForceGreet_Execute);
-        SKSE::log::info("Hooked BGSProcedureForceGreet::Execute (0x0C)");
+        ForceGreet::InstallHooks();
 
         REL::Relocation<std::uintptr_t> playerVtbl{ RE::VTABLE_PlayerCharacter[0] };
         _origPlayerCheckForCurrentAliasPackage = playerVtbl.write_vfunc(0x49, &Hook_Player_CheckForCurrentAliasPackage);
@@ -218,30 +133,6 @@ namespace InTheirShoes {
             if (auto* picked = self._pickedPackage.load(); picked && !a_this->IsDead()) return picked;
         }
         return _origPlayerCheckForCurrentAliasPackage(a_this);
-    }
-
-    std::uint64_t IdleAIManager::Hook_ForceGreet_Execute(void* a_this, RE::IProcedureTreeItem::ExecStateContext* a_execState) {
-        if (!IsPlayerForceGreet(a_execState)) {
-            return _origForceGreetExecute(a_this, a_execState);
-        }
-        // The procedure never sees the self-dialogue, so it greeted again and its scene never ended (#38). Once
-        // greeted, succeed as the engine would.
-        auto* context = a_execState->context;
-        auto* package = context->package ? context->package->package : nullptr;
-        const auto greeted = IdleAIManager::GetSingleton()->_greetedPackage.load();
-        if (package && greeted && package->GetFormID() == greeted) {
-            MarkProcedureSucceeded(a_execState);
-            return 0;
-        }
-        // Here rather than in InitExecState: Execute (ID 28698) reads the target before acting on it, and a procedure
-        // restored from a save runs Execute without InitExecState
-        RetargetForceGreetToPuppet(a_execState);
-        auto ret = _origForceGreetExecute(a_this, a_execState);
-        // ForceGreet sets forceGoodbye (+0xB2) while pathing, which would close self-dialogue next frame
-        if (auto* topicMgr = RE::MenuTopicManager::GetSingleton()) {
-            topicMgr->forceGoodbye = false;
-        }
-        return ret;
     }
 
     std::string_view IdleAIManager::ToString(StopReason a_reason) {
@@ -274,7 +165,7 @@ namespace InTheirShoes {
         if (!settings.IsIdleAIEnabled() || !Session::GetSingleton()->IsActive()) {
             Disengage(player, StopReason::kInactive);
             _idleSeconds = 0.0f;
-            ReleaseGreetedPackage();
+            ForceGreet::ReleaseGreetedPackage();
             return;
         }
         if (player->IsInCombat()) {
@@ -288,7 +179,7 @@ namespace InTheirShoes {
         } else {
             UpdateIdleTime(player);
         }
-        ReleaseGreetedPackage();
+        ForceGreet::ReleaseGreetedPackage();
     }
 
     void IdleAIManager::UpdateIdleTime(RE::PlayerCharacter* a_player) {
@@ -324,7 +215,7 @@ namespace InTheirShoes {
             SyncDonorPackagesToPlayer();
         }
         LogRunningPackage();
-        CheckForceGreetReachedPuppet();
+        ForceGreet::GreetPuppetInRange();
     }
 
     void IdleAIManager::HandleRequests(RE::PlayerCharacter* a_player) {
@@ -346,7 +237,7 @@ namespace InTheirShoes {
             _startNowUntil = GameClock::Now() + kStartNowSeconds;
         }
         if (requests & kSelfDialogueEnded) {
-            HandleSelfDialogueEnded();
+            ForceGreet::OnSelfDialogueEnded();
         }
         if (requests & kPackageChanged) {
             UpdatePickedPackage();
@@ -378,7 +269,7 @@ namespace InTheirShoes {
     void IdleAIManager::Engage(RE::PlayerCharacter* a_player) {
         _running = true;
         _startNowUntil.reset();
-        _greetAttemptPackage = 0;
+        ForceGreet::AllowNewAttempt();
         _loggedPackage.Reset();
         _scenePackagesRunning = false;
         _lastPackageSyncTime = GameClock::Now();
@@ -444,59 +335,8 @@ namespace InTheirShoes {
         }
     }
 
-    void IdleAIManager::CheckForceGreetReachedPuppet() {
-        // Opens self-dialogue once per approach when a retargeted greet package brings the player to the puppet.
-        // Travel and follow packages don't count: they stay in range, so they reopened it whenever idle AI engaged.
-        auto* player = RE::PlayerCharacter::GetSingleton();
-        auto* puppet = Session::GetSingleton()->GetPuppet();
-        auto* curPkg = player ? player->GetCurrentPackage() : nullptr;
-        if (!IsRunning() || !puppet || !curPkg) return;
-        const auto pkgID = curPkg->GetFormID();
-        if (pkgID == _greetAttemptPackage || pkgID == _greetedPackage.load()) return;
-
-        const bool isForceGreetPkg = HasForceGreetProcedure(curPkg);
-        if (!isForceGreetPkg && !(HasDialogueProcedure(curPkg) && PackageTargetsActor(curPkg, puppet))) return;
-
-        float greetDist = isForceGreetPkg ? 300.0f : 250.0f;
-        float dist = player->GetDistance(puppet, false, false);
-        if (dist <= greetDist) {
-            auto* topic = GetForceGreetTopic(curPkg);
-            SKSE::log::info("Player package {:08X} reached puppet target (dist: {:.1f}, topic: {:08X}) - opening self-dialogue.",
-                curPkg->GetFormID(), dist, topic ? topic->GetFormID() : 0);
-            // Opening stops idle AI; this keeps a failed attempt from repeating every frame
-            _greetAttemptPackage = pkgID;
-            if (DialogueManager::GetSingleton()->OpenSelfDialogue(puppet, topic) && isForceGreetPkg) {
-                _greetingPackage = pkgID;
-            }
-        }
-    }
-
     void IdleAIManager::OnSelfDialogueEnded() {
         Post(kSelfDialogueEnded);
-    }
-
-    void IdleAIManager::HandleSelfDialogueEnded() {
-        if (!_greetingPackage) return;
-        auto* scene = GetPlayingScene(RE::PlayerCharacter::GetSingleton());
-        _greetedScene = scene ? scene->GetFormID() : 0;
-        _greetedPackage = _greetingPackage;
-        _greetingPackage = 0;
-        SKSE::log::info("ForceGreet package {:08X} has greeted (scene {:08X}); it now reports done",
-            _greetedPackage.load(), _greetedScene);
-    }
-
-    void IdleAIManager::ReleaseGreetedPackage() {
-        const auto greeted = _greetedPackage.load();
-        if (!greeted) return;
-        auto* player = RE::PlayerCharacter::GetSingleton();
-        auto* scene = GetPlayingScene(player);
-        auto* pkg = player ? player->GetCurrentPackage() : nullptr;
-        const bool done = _greetedScene ? (!scene || scene->GetFormID() != _greetedScene)
-                                        : (pkg && pkg->GetFormID() != greeted);
-        if (!done) return;
-        SKSE::log::info("Released greeted ForceGreet package {:08X}", greeted);
-        _greetedPackage = 0;
-        _greetedScene = 0;
     }
 
     bool IdleAIManager::IsActionInput(const RE::InputEvent* a_event) {
@@ -629,10 +469,7 @@ namespace InTheirShoes {
         _lastIdleStopTime.reset();
         ClearPlayerPackages();
         _pickedPackage = nullptr;
-        _greetAttemptPackage = 0;
-        _greetingPackage = 0;
-        _greetedPackage = 0;
-        _greetedScene = 0;
+        ForceGreet::Clear();
     }
 
     void IdleAIManager::SyncDonorPackagesToPlayer() {
@@ -663,7 +500,7 @@ namespace InTheirShoes {
         std::vector<RE::TESPackage*> donorPkgs = std::move(scenePkgs);
         auto addDonorPackage = [&](RE::TESPackage* a_pkg) {
             if (!a_pkg) return;
-            if (HasForceGreetProcedure(a_pkg) && puppet) {
+            if (ForceGreet::IsForceGreet(a_pkg) && puppet) {
                 retarget.RetargetPlayerToPuppet(a_pkg, puppet);
             } else if (PackageTargetsActor(a_pkg, player)) {
                 return;

@@ -45,6 +45,7 @@ In Their Shoes is an SKSE plugin (C++, CommonLibSSE-NG) with a thin Papyrus laye
 | `IdleChatter` | Picks the donor's idle lines for the player to say |
 | `QuestConditions` | Evaluates a condition list in its quest's context |
 | `IdleAIManager` | Runs the donor's packages, or the package picked in the MCM, on the idle player |
+| `ForceGreet` | Makes the idle player's force-greet packages greet the puppet, opening self-dialogue, and end after it |
 | `DonorActivity` | Records what NPCs' sandbox packages are doing, so the player resumes the donor's activity on impersonate |
 | `PlayerMoveSpeed` | Makes the AI walk or run the idle player as its Always Run setting says |
 | `PackageRetarget` | Owns every runtime package edit: other actors' packages that target the donor (e.g. a companion following it) target the player, and packages the idle player runs that target the player target the puppet |

@@ -52,6 +52,8 @@ add_library(${PROJECT_NAME} SHARED
     src/StatManager.cpp
     src/IdleAIManager.h
     src/IdleAIManager.cpp
+    src/ForceGreet.h
+    src/ForceGreet.cpp
     src/DonorActivity.h
     src/DonorActivity.cpp
     src/PackageUtil.h
