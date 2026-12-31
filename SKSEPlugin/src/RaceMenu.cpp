@@ -15,9 +15,9 @@ namespace InTheirShoes::RaceMenu {
 
     namespace {
         // Papyrus natives as RaceMenu declares them. SKSE passes a string as its character pointer.
-        using SaveCharacterPreset_t = void(void* a_tag, RE::Actor* a_actor, const char* a_fileName);
-        using LoadCharacterPresetEx_t = bool(void* a_tag, RE::Actor* a_actor, const char* a_fileName, RE::BGSColorForm* a_hairColor, std::uint32_t a_flags);
-        using ReferenceFunction_t = void(void* a_tag, RE::TESObjectREFR* a_ref);
+        using SaveCharacterPreset_t = void(RE::StaticFunctionTag* a_tag, RE::Actor* a_actor, const char* a_fileName);
+        using LoadCharacterPresetEx_t = bool(RE::StaticFunctionTag* a_tag, RE::Actor* a_actor, const char* a_fileName, RE::BGSColorForm* a_hairColor, std::uint32_t a_flags);
+        using ReferenceFunction_t = void(RE::StaticFunctionTag* a_tag, RE::TESObjectREFR* a_ref);
 
         SaveCharacterPreset_t* s_savePreset{ nullptr };
         LoadCharacterPresetEx_t* s_loadPreset{ nullptr };
@@ -37,11 +37,17 @@ namespace InTheirShoes::RaceMenu {
             std::filesystem::remove(kPresetPath, error);
         }
 
+        // SKSE's own NativeFunction class, which RaceMenu uses. CommonLib's keeps a std::function instead.
+        class SKSENativeFunction : public RE::BSScript::NF_util::NativeFunctionBase {
+        public:
+            void* callback;
+        };
+
         // The C++ function behind one of RaceMenu's global natives, or null
         template <class Function>
         Function* FindNative(const char* a_script, const char* a_name, std::uint32_t a_paramCount) {
-            const auto* callback = static_cast<Function* const*>(FindNativeCallback(a_script, a_name, a_paramCount));
-            return callback ? *callback : nullptr;
+            const auto* native = static_cast<const SKSENativeFunction*>(FindGlobalNative(a_script, a_name, a_paramCount));
+            return native ? reinterpret_cast<Function*>(native->callback) : nullptr;
         }
 
         bool IsAvailable() {

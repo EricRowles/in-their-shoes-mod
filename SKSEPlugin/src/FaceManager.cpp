@@ -3,7 +3,7 @@
 #include "Forms.h"
 #include "ActorHooks.h"
 #include "RaceMenu.h"
-#include "ErinRace.h"
+#include "LookMessages.h"
 
 #include <algorithm>
 #include <cmath>
@@ -408,9 +408,8 @@ namespace InTheirShoes {
         ApplyTintColors(a_targetActor, targetNPC, a_snapshot, skinTint);
 
         if (a_update3D) {
-            // For an Erin race, ImpersonationManager has it checked once the swap is done
-            if (a_targetActor->IsPlayerRef() && !ErinRace::IsErinRace(a_snapshot.race)) {
-                ErinRace::CheckPlayerRace();
+            if (a_targetActor->IsPlayerRef()) {
+                LookMessages::Send(LookMessages::kPlayerLookChanging, a_targetActor);
             }
             // Queue kSkeleton so the reset loads animations for the new sex and race, as the sexchange command does
             // (IDs 22108, 39907). (#40) Also when RaceMenu's bone transforms were replaced: it doesn't undo the

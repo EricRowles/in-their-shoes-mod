@@ -64,7 +64,6 @@ namespace InTheirShoes {
         // Saved in a record of its own, read after the baseline
         void SetBaselineRaceMenuPreset(std::string a_preset);
         void SetBaselineTintLayers(std::vector<RE::TESNPC::Layer> a_layers);
-        void SetBaselineErinLook(ErinRace::Look a_look);
         // The donor's appearance as captured when impersonation began (rendered tints included)
         const std::optional<FaceSnapshot>& GetDonorFace() const { return _donorFace; }
         void SetDonorFace(FaceSnapshot a_face) { _donorFace = std::move(a_face); }
@@ -111,10 +110,10 @@ namespace InTheirShoes {
         enum class PuppetRefresh { kNone, kReapply, kReloadThenReapply, kEnableThenReapply };
         PuppetRefresh _puppetRefresh{ PuppetRefresh::kNone };
 
-        // Has the Erin race's plugin catch up with a swap, if one of these was requested (from any thread)
-        void UpdateErinRace();
-        std::atomic<bool> _erinPlayerPending{ false };
-        std::atomic<bool> _erinPuppetPending{ false };
+        // Sends the main-thread LookMessages, if one of these was requested (from any thread)
+        void SendLookMessages();
+        std::atomic<bool> _playerLookChanged{ false };
+        std::atomic<bool> _puppetUpdated{ false };
         RE::ObjectRefHandle _storageMarker;
         std::optional<Baseline> _baseline;
         std::optional<FaceSnapshot> _donorFace;

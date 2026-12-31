@@ -5,8 +5,6 @@
 #include <string>
 #include <vector>
 
-#include "ErinRace.h"
-
 namespace InTheirShoes {
 
     struct FaceSnapshot {
@@ -48,9 +46,6 @@ namespace InTheirShoes {
 
         // RaceMenu's own data (RaceMenu::CapturePreset); empty without RaceMenu
         std::string raceMenuPreset;
-
-        // What the Erin race's plugin adds (ErinRace::CaptureLook); empty for other races
-        ErinRace::Look erinLook;
     };
 
     // Appearance capture/apply. The Dragonborn's saved appearance lives in ImpersonationManager's Baseline.

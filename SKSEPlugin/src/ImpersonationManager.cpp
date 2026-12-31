@@ -3,8 +3,8 @@
 #include "ActorHooks.h"
 #include "AliasSwapManager.h"
 #include "DonorActivity.h"
-#include "ErinRace.h"
 #include "FaceManager.h"
+#include "LookMessages.h"
 #include "Forms.h"
 #include "GameUtil.h"
 #include "Lifecycle.h"
@@ -76,7 +76,7 @@ namespace InTheirShoes {
                 auto& self = *GetSingleton();
                 if (auto* puppet = GetPuppet(); IsActive() && puppet && self._baseline) {
                     FaceManager::ReapplyTints(puppet, self._baseline->face);
-                    self._erinPuppetPending = true;
+                    self._puppetUpdated = true;
                 }
             });
             return RE::BSEventNotifyControl::kContinue;
@@ -130,18 +130,12 @@ namespace InTheirShoes {
         }
     }
 
-    void ImpersonationManager::SetBaselineErinLook(ErinRace::Look a_look) {
-        if (_baseline) {
-            _baseline->face.erinLook = std::move(a_look);
-        }
-    }
-
     void ImpersonationManager::CaptureBaseline(RE::Actor* a_player) {
         Baseline baseline;
         if (auto face = FaceManager::CaptureSnapshot(a_player)) {
             baseline.face = std::move(*face);
             baseline.face.raceMenuPreset = RaceMenu::CapturePreset(a_player);
-            baseline.face.erinLook = ErinRace::CaptureLook(a_player);
+            LookMessages::Send(LookMessages::kDragonbornCaptured, a_player);
         }
         if (auto stats = StatManager::CaptureSnapshot(a_player)) {
             baseline.stats = std::move(*stats);
@@ -282,7 +276,7 @@ namespace InTheirShoes {
 
         ReleasePuppet();
         ClearSessionState();
-        _erinPlayerPending = true;
+        _playerLookChanged = true;
         SKSE::log::info("Reverted to the Dragonborn.");
         return ""sv;
     }
@@ -312,7 +306,7 @@ namespace InTheirShoes {
         }
 
         Lifecycle::OnSessionBegin();
-        _erinPlayerPending = true;
+        _playerLookChanged = true;
     }
 
     void ImpersonationManager::EndSession() {
@@ -409,17 +403,17 @@ namespace InTheirShoes {
         SKSE::log::info("Reapplied Dragonborn appearance to puppet {:08X} after its 3D loaded.", puppet->GetFormID());
     }
 
-    void ImpersonationManager::UpdateErinRace() {
-        if (auto* player = GetPlayer(); _erinPlayerPending.exchange(false) && player && ErinRace::IsErinRace(player->GetRace())) {
-            ErinRace::CheckPlayerRace();
+    void ImpersonationManager::SendLookMessages() {
+        if (_playerLookChanged.exchange(false)) {
+            LookMessages::Send(LookMessages::kPlayerLookChanged, GetPlayer());
         }
-        if (auto* puppet = GetPuppet(); _erinPuppetPending.exchange(false) && IsActive() && puppet && _baseline) {
-            ErinRace::ApplyLook(puppet, _baseline->face.erinLook);
+        if (auto* puppet = GetPuppet(); _puppetUpdated.exchange(false) && IsActive() && puppet) {
+            LookMessages::Send(LookMessages::kPuppetUpdated, puppet);
         }
     }
 
     void ImpersonationManager::Tick() {
-        UpdateErinRace();
+        SendLookMessages();
         if (_puppetRefresh != PuppetRefresh::kNone) {
             RefreshPuppetAppearanceWhenLoaded();
         }

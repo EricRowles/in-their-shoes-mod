@@ -24,7 +24,7 @@ In Their Shoes is an SKSE plugin (C++, CommonLibSSE-NG) with a thin Papyrus laye
   - Scripts don't see the items that change hands when a session begins or ends: the donor's inventory becomes the player's, not lost or gained. The donor's alias scripts also don't see items the player moves through a container, barter or gift menu, which is the Dragonborn's doing (a follower mod that takes back outfit pieces leaving the follower lets the player fill its outfit chest).
   - The player voices every line the donor would say. See [dialogue_system.md](dialogue_system.md).
   - The donor starts with no bounty. Bounty run up as the donor is dropped when the session ends, and the Dragonborn's comes back.
-  - RaceMenu won't open. What it adds to a character (extra face sliders, sculpts, body morphs, body scales, overlays, skin changes) goes with the look: the Dragonborn's to the puppet and back on revert, the donor's to the player. The Dragonborn's skin tone, makeup, war paint and dirt go to the puppet's face and don't show on the donor's. The Erin race's SkinTexture and tints (eyelashes, ears, tail), which its own plugin applies, also stay with the Dragonborn's look.
+  - RaceMenu won't open. What it adds to a character (extra face sliders, sculpts, body morphs, body scales, overlays, skin changes) goes with the look: the Dragonborn's to the puppet and back on revert, the donor's to the player. The Dragonborn's skin tone, makeup, war paint and dirt go to the puppet's face and don't show on the donor's. The Erin race's SkinTexture and tints (eyelashes, ears, tail), which its own plugin applies, also stay with the Dragonborn's look (through an add-on, below).
 - **Saving:** the session and the MCM's settings are stored in the SKSE co-save and restored on load. The MCM shows the donor's name, or Not Found if a saved session's donor no longer exists. Saves made while impersonating with a version before 0.9 aren't read: revert before updating.
 
 ## Code map (`SKSEPlugin/src/`)
@@ -50,13 +50,19 @@ In Their Shoes is an SKSE plugin (C++, CommonLibSSE-NG) with a thin Papyrus laye
 | `PackageRetarget` | Owns every runtime package edit: other actors' packages that target the donor (e.g. a companion following it) target the player, and packages the idle player runs that target the player target the puppet |
 | `FaceManager`, `StatManager`, `InventoryManager` | Copy appearance, stats, and items/spells between actors |
 | `RaceMenu` | Reads and replaces an actor's RaceMenu data, using RaceMenu's own preset functions |
-| `ErinRace` | Keeps the Erin race's SkinTexture and tints with the Dragonborn's look, through that race's own plugin |
+| `LookMessages` | SKSE messages that tell add-on plugins when the Dragonborn's look moves |
 | `SessionStash` | What the player takes from the donor for the session and hands back, setting the Dragonborn's aside: factions, linked references and bounty |
 | `ScriptEventFilter` | Keeps item and equip events from the plugin's transfers, and the player's menu transfers, from the donor's scripts |
 | `Forms` | Every form looked up by ID |
 | `Serialization` | Co-save records (each `SessionStash` writes its own) |
 | `Papyrus` | `ITS_NG` natives, and trigger events that fire for the parked donor |
 | `NativeRedirect` | When enabled in the MCM, natives other mods' scripts call on the donor (or on the puppet in self-dialogue) run on the player |
+
+Support for appearance data that another mod keeps to itself goes in an add-on plugin (`SKSEPlugin/addons/`), which listens to `LookMessages` and has its own co-save data. The main plugin knows nothing about add-ons, and an add-on does nothing without the mod it is for.
+
+| Add-on | Responsibility |
+|---|---|
+| `InTheirShoes_ErinRace.dll` | Keeps the Erin race's SkinTexture and tints with the Dragonborn's look, through that race's own plugin |
 
 Rules the code relies on:
 - Hooks that run in parallel with the game (conditions, voice types, AI procedures) read only `Session`, `Settings` and locked state.

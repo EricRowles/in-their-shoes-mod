@@ -1,6 +1,5 @@
 #include "PCH.h"
 #include "Serialization.h"
-#include "ErinRace.h"
 #include "AliasSwapManager.h"
 #include "FaceManager.h"
 #include "Forms.h"
@@ -115,23 +114,6 @@ namespace InTheirShoes::Serialization {
                 ReadForm(a_serde, a_out.farSkin);
             a_out.sex = static_cast<RE::SEX>(sex);
             return ok;
-        }
-
-        // --- 'ERIN': what the Erin race's plugin adds to the Dragonborn ---
-
-        void WriteErinLook(Serde* a_serde, const ErinRace::Look& a_look) {
-            Write(a_serde, a_look.skin);
-            WriteList(a_serde, a_look.tints, [&](const ErinRace::Tint& a_tint) { Write(a_serde, a_tint); });
-        }
-
-        bool ReadErinLook(Serde* a_serde, ErinRace::Look& a_out) {
-            return Read(a_serde, a_out.skin) &&
-                   ReadList(a_serde, [&] {
-                       ErinRace::Tint tint;
-                       if (!Read(a_serde, tint)) return false;
-                       a_out.tints.push_back(tint);
-                       return true;
-                   });
         }
 
         // --- 'BASE': the Dragonborn's face, stats, spells and character progress ---
@@ -255,9 +237,6 @@ namespace InTheirShoes::Serialization {
                 if (const auto& layers = baseline->face.playerTintLayers; !layers.empty() && a_serde->OpenRecord(kTintLayersRecord, kTintLayersVersion)) {
                     WriteTintLayers(a_serde, layers);
                 }
-                if (const auto& look = baseline->face.erinLook; !look.IsEmpty() && a_serde->OpenRecord(kErinLookRecord, kErinLookVersion)) {
-                    WriteErinLook(a_serde, look);
-                }
             }
             const auto& session = *Session::GetSingleton();
             if (!session.IsActive() || !session.GetDonor()) return;
@@ -319,14 +298,6 @@ namespace InTheirShoes::Serialization {
                             std::vector<RE::TESNPC::Layer> layers;
                             if (!ReadTintLayers(a_serde, layers)) return false;
                             ImpersonationManager::GetSingleton()->SetBaselineTintLayers(std::move(layers));
-                            return true;
-                        });
-                        break;
-                    case kErinLookRecord:
-                        LoadRecord(version, kErinLookVersion, "Dragonborn Erin race look"sv, [&] {
-                            ErinRace::Look look;
-                            if (!ReadErinLook(a_serde, look)) return false;
-                            ImpersonationManager::GetSingleton()->SetBaselineErinLook(std::move(look));
                             return true;
                         });
                         break;

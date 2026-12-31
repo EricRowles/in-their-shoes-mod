@@ -19,6 +19,7 @@ Read [docs/architecture.md](docs/architecture.md), and [docs/dialogue_system.md]
 | Path | Contents |
 |---|---|
 | `SKSEPlugin/src/` | Plugin source (module map in `docs/architecture.md`) |
+| `SKSEPlugin/addons/` | Add-on plugins for other mods, one DLL each (`docs/architecture.md`) |
 | `source/scripts/` | Papyrus sources; compiled to `scripts/` |
 | `InTheirShoes.esp` | Plugin records (`docs/esp_quest_structure.md`) |
 | `tools/` | Build, deploy and packaging scripts |

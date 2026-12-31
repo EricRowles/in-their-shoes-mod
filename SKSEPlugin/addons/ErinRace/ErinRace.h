@@ -9,7 +9,6 @@ namespace InTheirShoes {
     // The Erin race's plugin (MuErinRace) paints skin textures, picked with its "SkinTexture" slider, over the skin of
     // the actors it knows, and tints their head parts (eyelashes, ears, tail...) and body. It keeps both per actor, so
     // it has to be told when the Dragonborn's look moves (#57).
-    // Does nothing without that plugin.
     namespace ErinRace {
         inline constexpr std::int32_t kNoSkin = -1;
 
@@ -30,8 +29,8 @@ namespace InTheirShoes {
             bool IsEmpty() const { return skin == kNoSkin && tints.empty(); }
         };
 
-        // Looks up the plugin's functions. Call once the game's data is loaded.
-        void Initialize();
+        // Looks up the plugin's functions, once the game's data is loaded. The functions below need it to succeed.
+        bool Initialize();
 
         // Empty if the actor isn't of the race
         Look CaptureLook(RE::Actor* a_actor);
@@ -44,7 +43,7 @@ namespace InTheirShoes {
         bool IsErinRace(const RE::TESRace* a_race);
 
         // Has the plugin check the player's race. On its own it only does on load, in RaceMenu and after SwitchRace,
-        // which FaceManager can't use (#39). When the player stops being an Erin, call it before the 3D is rebuilt, or
+        // which In Their Shoes can't use (#39). When the player stops being an Erin, call it before the 3D is rebuilt, or
         // the plugin paints the new body too. When the player becomes one, call it on the main thread and after the
         // swap: the plugin then changes the loaded 3D, as on load, and doing that inside Revert froze the game (#57).
         void CheckPlayerRace();
