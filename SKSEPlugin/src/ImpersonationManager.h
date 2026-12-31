@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <optional>
 #include <string_view>
 #include <unordered_set>
@@ -62,7 +63,8 @@ namespace InTheirShoes {
         void SetBaseline(Baseline a_baseline);
         // Saved in a record of its own, read after the baseline
         void SetBaselineRaceMenuPreset(std::string a_preset);
-        void SetBaselineErinSkin(std::int32_t a_skin);
+        void SetBaselineTintLayers(std::vector<RE::TESNPC::Layer> a_layers);
+        void SetBaselineErinLook(ErinRace::Look a_look);
         // The donor's appearance as captured when impersonation began (rendered tints included)
         const std::optional<FaceSnapshot>& GetDonorFace() const { return _donorFace; }
         void SetDonorFace(FaceSnapshot a_face) { _donorFace = std::move(a_face); }
@@ -108,6 +110,11 @@ namespace InTheirShoes {
         // What the puppet still needs once its 3D is loaded (see ConfigurePuppet)
         enum class PuppetRefresh { kNone, kReapply, kReloadThenReapply, kEnableThenReapply };
         PuppetRefresh _puppetRefresh{ PuppetRefresh::kNone };
+
+        // Has the Erin race's plugin catch up with a swap, if one of these was requested (from any thread)
+        void UpdateErinRace();
+        std::atomic<bool> _erinPlayerPending{ false };
+        std::atomic<bool> _erinPuppetPending{ false };
         RE::ObjectRefHandle _storageMarker;
         std::optional<Baseline> _baseline;
         std::optional<FaceSnapshot> _donorFace;

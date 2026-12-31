@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "ErinRace.h"
+
 namespace InTheirShoes {
 
     struct FaceSnapshot {
@@ -32,6 +34,10 @@ namespace InTheirShoes {
         // Tint Layers
         std::vector<RE::TESNPC::Layer> tintLayers;
 
+        // The player only: the skin tone and makeup it really shows, which come from its own tint masks and not its
+        // record's layers, as layers for the puppet's record (#57)
+        std::vector<RE::TESNPC::Layer> playerTintLayers;
+
         // 3D Rendered Hair Tint Color
         RE::NiColor hairTintColor{ 0.0f, 0.0f, 0.0f };
         bool hasHairTintColor{ false };
@@ -43,8 +49,8 @@ namespace InTheirShoes {
         // RaceMenu's own data (RaceMenu::CapturePreset); empty without RaceMenu
         std::string raceMenuPreset;
 
-        // The skin the Erin race's plugin paints on the actor (ErinRace::GetSkin); -1 for none
-        std::int32_t erinSkin{ -1 };
+        // What the Erin race's plugin adds (ErinRace::CaptureLook); empty for other races
+        ErinRace::Look erinLook;
     };
 
     // Appearance capture/apply. The Dragonborn's saved appearance lives in ImpersonationManager's Baseline.

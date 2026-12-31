@@ -29,10 +29,14 @@ namespace InTheirShoes::Serialization {
     // donor's during the session (#57).
     inline constexpr std::uint32_t kRaceMenuRecord = 'RMNU';
     inline constexpr std::uint32_t kRaceMenuVersion = 1;
-    // The Dragonborn's Erin race skin. The race's plugin forgets the puppet's while the puppet has its own head, as
-    // it does on load (#57).
-    inline constexpr std::uint32_t kErinSkinRecord = 'ERIN';
-    inline constexpr std::uint32_t kErinSkinVersion = 1;
+    // The Dragonborn's skin tone and makeup, for the puppet. The player's own tint masks have the donor's during the
+    // session (#57).
+    inline constexpr std::uint32_t kTintLayersRecord = 'TINT';
+    inline constexpr std::uint32_t kTintLayersVersion = 1;
+    // The Dragonborn's Erin race skin and tints. The race's plugin forgets the puppet's while the puppet has its own
+    // head, as it does on load (#57).
+    inline constexpr std::uint32_t kErinLookRecord = 'ERIN';
+    inline constexpr std::uint32_t kErinLookVersion = 2;
     // The MCM's settings (Settings)
     inline constexpr std::uint32_t kSettingsRecord = 'SETT';
     inline constexpr std::uint32_t kSettingsVersion = 1;

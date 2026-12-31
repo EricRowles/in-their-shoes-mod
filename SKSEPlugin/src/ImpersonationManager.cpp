@@ -76,7 +76,7 @@ namespace InTheirShoes {
                 auto& self = *GetSingleton();
                 if (auto* puppet = GetPuppet(); IsActive() && puppet && self._baseline) {
                     FaceManager::ReapplyTints(puppet, self._baseline->face);
-                    ErinRace::SetSkin(puppet, self._baseline->face.erinSkin);
+                    self._erinPuppetPending = true;
                 }
             });
             return RE::BSEventNotifyControl::kContinue;
@@ -124,9 +124,15 @@ namespace InTheirShoes {
         }
     }
 
-    void ImpersonationManager::SetBaselineErinSkin(std::int32_t a_skin) {
+    void ImpersonationManager::SetBaselineTintLayers(std::vector<RE::TESNPC::Layer> a_layers) {
         if (_baseline) {
-            _baseline->face.erinSkin = a_skin;
+            _baseline->face.playerTintLayers = std::move(a_layers);
+        }
+    }
+
+    void ImpersonationManager::SetBaselineErinLook(ErinRace::Look a_look) {
+        if (_baseline) {
+            _baseline->face.erinLook = std::move(a_look);
         }
     }
 
@@ -135,7 +141,7 @@ namespace InTheirShoes {
         if (auto face = FaceManager::CaptureSnapshot(a_player)) {
             baseline.face = std::move(*face);
             baseline.face.raceMenuPreset = RaceMenu::CapturePreset(a_player);
-            baseline.face.erinSkin = ErinRace::GetSkin(a_player);
+            baseline.face.erinLook = ErinRace::CaptureLook(a_player);
         }
         if (auto stats = StatManager::CaptureSnapshot(a_player)) {
             baseline.stats = std::move(*stats);
@@ -276,6 +282,7 @@ namespace InTheirShoes {
 
         ReleasePuppet();
         ClearSessionState();
+        _erinPlayerPending = true;
         SKSE::log::info("Reverted to the Dragonborn.");
         return ""sv;
     }
@@ -305,6 +312,7 @@ namespace InTheirShoes {
         }
 
         Lifecycle::OnSessionBegin();
+        _erinPlayerPending = true;
     }
 
     void ImpersonationManager::EndSession() {
@@ -401,7 +409,17 @@ namespace InTheirShoes {
         SKSE::log::info("Reapplied Dragonborn appearance to puppet {:08X} after its 3D loaded.", puppet->GetFormID());
     }
 
+    void ImpersonationManager::UpdateErinRace() {
+        if (auto* player = GetPlayer(); _erinPlayerPending.exchange(false) && player && ErinRace::IsErinRace(player->GetRace())) {
+            ErinRace::CheckPlayerRace();
+        }
+        if (auto* puppet = GetPuppet(); _erinPuppetPending.exchange(false) && IsActive() && puppet && _baseline) {
+            ErinRace::ApplyLook(puppet, _baseline->face.erinLook);
+        }
+    }
+
     void ImpersonationManager::Tick() {
+        UpdateErinRace();
         if (_puppetRefresh != PuppetRefresh::kNone) {
             RefreshPuppetAppearanceWhenLoaded();
         }

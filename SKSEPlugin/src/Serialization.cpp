@@ -45,6 +45,19 @@ namespace InTheirShoes::Serialization {
         // Tint colors are saved as their three floats
         static_assert(sizeof(RE::NiColor) == 3 * sizeof(float));
 
+        void WriteTintLayers(Serde* a_serde, const std::vector<RE::TESNPC::Layer>& a_layers) {
+            WriteList(a_serde, a_layers, [&](const RE::TESNPC::Layer& a_layer) { Write(a_serde, a_layer); });
+        }
+
+        bool ReadTintLayers(Serde* a_serde, std::vector<RE::TESNPC::Layer>& a_out) {
+            return ReadList(a_serde, [&] {
+                RE::TESNPC::Layer layer{};
+                if (!Read(a_serde, layer)) return false;
+                a_out.push_back(layer);
+                return true;
+            });
+        }
+
         void WriteFaceSnapshot(Serde* a_serde, const FaceSnapshot& a_face) {
             // The player's own base record is saved as none: it is the target the snapshot is applied to
             const bool faceIsPlayer = Forms::IsPlayerBase(a_face.faceNPC);
@@ -62,7 +75,7 @@ namespace InTheirShoes::Serialization {
             WriteList(a_serde, a_face.headParts, [&](const RE::BGSHeadPart* a_part) { WriteForm(a_serde, a_part); });
             Write(a_serde, a_face.hasHairTintColor);
             Write(a_serde, a_face.hairTintColor);
-            WriteList(a_serde, a_face.tintLayers, [&](const RE::TESNPC::Layer& a_layer) { Write(a_serde, a_layer); });
+            WriteTintLayers(a_serde, a_face.tintLayers);
             Write(a_serde, a_face.hasSkinTintColor);
             Write(a_serde, a_face.skinTintColor);
             WriteString(a_serde, a_face.fullName.c_str());
@@ -93,12 +106,7 @@ namespace InTheirShoes::Serialization {
                 }) &&
                 Read(a_serde, a_out.hasHairTintColor) &&
                 Read(a_serde, a_out.hairTintColor) &&
-                ReadList(a_serde, [&] {
-                    RE::TESNPC::Layer layer{};
-                    if (!Read(a_serde, layer)) return false;
-                    a_out.tintLayers.push_back(layer);
-                    return true;
-                }) &&
+                ReadTintLayers(a_serde, a_out.tintLayers) &&
                 Read(a_serde, a_out.hasSkinTintColor) &&
                 Read(a_serde, a_out.skinTintColor) &&
                 ReadString(a_serde, a_out.fullName) &&
@@ -107,6 +115,23 @@ namespace InTheirShoes::Serialization {
                 ReadForm(a_serde, a_out.farSkin);
             a_out.sex = static_cast<RE::SEX>(sex);
             return ok;
+        }
+
+        // --- 'ERIN': what the Erin race's plugin adds to the Dragonborn ---
+
+        void WriteErinLook(Serde* a_serde, const ErinRace::Look& a_look) {
+            Write(a_serde, a_look.skin);
+            WriteList(a_serde, a_look.tints, [&](const ErinRace::Tint& a_tint) { Write(a_serde, a_tint); });
+        }
+
+        bool ReadErinLook(Serde* a_serde, ErinRace::Look& a_out) {
+            return Read(a_serde, a_out.skin) &&
+                   ReadList(a_serde, [&] {
+                       ErinRace::Tint tint;
+                       if (!Read(a_serde, tint)) return false;
+                       a_out.tints.push_back(tint);
+                       return true;
+                   });
         }
 
         // --- 'BASE': the Dragonborn's face, stats, spells and character progress ---
@@ -227,8 +252,11 @@ namespace InTheirShoes::Serialization {
                 if (const auto& preset = baseline->face.raceMenuPreset; !preset.empty() && a_serde->OpenRecord(kRaceMenuRecord, kRaceMenuVersion)) {
                     WriteString(a_serde, preset);
                 }
-                if (const auto skin = baseline->face.erinSkin; skin != ErinRace::kNoSkin && a_serde->OpenRecord(kErinSkinRecord, kErinSkinVersion)) {
-                    Write(a_serde, skin);
+                if (const auto& layers = baseline->face.playerTintLayers; !layers.empty() && a_serde->OpenRecord(kTintLayersRecord, kTintLayersVersion)) {
+                    WriteTintLayers(a_serde, layers);
+                }
+                if (const auto& look = baseline->face.erinLook; !look.IsEmpty() && a_serde->OpenRecord(kErinLookRecord, kErinLookVersion)) {
+                    WriteErinLook(a_serde, look);
                 }
             }
             const auto& session = *Session::GetSingleton();
@@ -286,11 +314,19 @@ namespace InTheirShoes::Serialization {
                             return true;
                         });
                         break;
-                    case kErinSkinRecord:
-                        LoadRecord(version, kErinSkinVersion, "Dragonborn Erin race skin"sv, [&] {
-                            std::int32_t skin = ErinRace::kNoSkin;
-                            if (!Read(a_serde, skin)) return false;
-                            ImpersonationManager::GetSingleton()->SetBaselineErinSkin(skin);
+                    case kTintLayersRecord:
+                        LoadRecord(version, kTintLayersVersion, "Dragonborn tints"sv, [&] {
+                            std::vector<RE::TESNPC::Layer> layers;
+                            if (!ReadTintLayers(a_serde, layers)) return false;
+                            ImpersonationManager::GetSingleton()->SetBaselineTintLayers(std::move(layers));
+                            return true;
+                        });
+                        break;
+                    case kErinLookRecord:
+                        LoadRecord(version, kErinLookVersion, "Dragonborn Erin race look"sv, [&] {
+                            ErinRace::Look look;
+                            if (!ReadErinLook(a_serde, look)) return false;
+                            ImpersonationManager::GetSingleton()->SetBaselineErinLook(std::move(look));
                             return true;
                         });
                         break;
