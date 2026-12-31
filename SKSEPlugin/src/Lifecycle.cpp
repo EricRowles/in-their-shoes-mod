@@ -74,10 +74,6 @@ namespace InTheirShoes::Lifecycle {
         GameClock::Tick();
         IdleAIManager::GetSingleton()->Update();
         DialogueManager::GetSingleton()->Update();
-        // After DialogueManager, which adopts aliases a fragment just gave the puppet
-        if (Session::GetSingleton()->IsActive()) {
-            AliasSwapManager::GetSingleton()->DropReleasedAliases();
-        }
         ImpersonationManager::GetSingleton()->Tick();
     }
 

@@ -40,7 +40,8 @@ namespace InTheirShoes::ScriptEventFilter {
             const auto* policy = a_vm ? a_vm->GetObjectHandlePolicy() : nullptr;
             if (!policy || !policy->HandleIsType(RE::BGSRefAlias::VMTYPEID, a_handle)) return false;
             const auto* alias = static_cast<const RE::BGSRefAlias*>(policy->GetObjectForHandle(RE::BGSRefAlias::VMTYPEID, a_handle));
-            return alias && alias->owningQuest &&
+            // A quest may have given the alias to someone else since
+            return alias && alias->owningQuest && alias->GetReference() == Session::GetPlayer() &&
                    AliasSwapManager::GetSingleton()->IsSwappedAlias(alias->owningQuest->GetFormID(), alias->aliasID);
         }
     }

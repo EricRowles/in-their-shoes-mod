@@ -49,6 +49,14 @@ namespace InTheirShoes {
             return a_quest->GetAliasedRef(a_aliasID).get().get();
         }
 
+        // Whether a running quest has cleared a swapped alias or given it to someone else. That takes it from the
+        // donor, so it isn't restored. Asked when it matters rather than tracked: dropping aliases the moment they
+        // didn't hold the player lost them for good after a load (#8).
+        bool IsReleased(const AliasSwapManager::SwappedAlias& a_entry) {
+            auto* quest = RE::TESForm::LookupByID<RE::TESQuest>(a_entry.questFormID);
+            return IsQuestRunning(quest) && GetAliasReference(quest, a_entry.aliasID) != Session::GetPlayer();
+        }
+
         std::uint64_t AliasKey(RE::FormID a_questFormID, std::uint32_t a_aliasID) {
             return static_cast<std::uint64_t>(a_questFormID) << 32 | a_aliasID;
         }
@@ -65,7 +73,6 @@ namespace InTheirShoes {
     }
 
     void AliasSwapManager::RestoreSwappedAliases(RE::Actor* a_donor) {
-        auto* player = Session::GetPlayer();
         for (const auto& entry : _swappedAliases) {
             auto* quest = RE::TESForm::LookupByID<RE::TESQuest>(entry.questFormID);
             if (!IsQuestRunning(quest) || !a_donor) {
@@ -74,10 +81,10 @@ namespace InTheirShoes {
                 continue;
             }
 
-            auto* currentRef = GetAliasReference(quest, entry.aliasID);
-            if (currentRef && currentRef != player && currentRef != a_donor) {
-                SKSE::log::info("Alias ID {} in quest {:08X} now holds {:08X}, leaving it alone.",
-                    entry.aliasID, entry.questFormID, currentRef->GetFormID());
+            if (IsReleased(entry)) {
+                const auto* holder = GetAliasReference(quest, entry.aliasID);
+                SKSE::log::info("Alias ID {} in quest {:08X} no longer holds the player (holds {:08X}), leaving it alone.",
+                    entry.aliasID, entry.questFormID, holder ? holder->GetFormID() : 0);
                 continue;
             }
 
@@ -159,21 +166,6 @@ namespace InTheirShoes {
         return RE::BSEventNotifyControl::kContinue;
     }
 
-    void AliasSwapManager::DropReleasedAliases() {
-        // A quest that clears or refills a swapped alias takes it from the donor; restoring it on revert undoes that
-        auto* player = Session::GetPlayer();
-        auto released = std::ranges::remove_if(_swappedAliases, [&](const SwappedAlias& a_entry) {
-            auto* quest = RE::TESForm::LookupByID<RE::TESQuest>(a_entry.questFormID);
-            if (!IsQuestRunning(quest) || GetAliasReference(quest, a_entry.aliasID) == player) return false;
-            SKSE::log::info("Quest {:08X} alias ID {} no longer holds the player; the donor loses it",
-                a_entry.questFormID, a_entry.aliasID);
-            return true;
-        });
-        if (released.empty()) return;
-        _swappedAliases.erase(released.begin(), released.end());
-        PublishKeys();
-    }
-
     bool AliasSwapManager::IsSwappedAlias(RE::FormID a_questFormID, std::uint32_t a_aliasID) const {
         std::scoped_lock guard(_keysLock);
         return _keys.contains(AliasKey(a_questFormID, a_aliasID));
@@ -186,7 +178,7 @@ namespace InTheirShoes {
 
     bool AliasSwapManager::IsAliasFaction(const RE::TESFaction* a_faction) const {
         return std::ranges::any_of(_swappedAliases, [&](const SwappedAlias& a_entry) {
-            return std::ranges::contains(a_entry.factions, a_faction, &FactionRank::first);
+            return std::ranges::contains(a_entry.factions, a_faction, &FactionRank::first) && !IsReleased(a_entry);
         });
     }
 

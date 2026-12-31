@@ -34,21 +34,21 @@ namespace InTheirShoes {
 
         // Forces the player into the donor's aliases in running quests, recording each alias's factions
         void SwapDonorAliasesToPlayer(RE::Actor* a_donor, RE::Actor* a_player);
-        // Puts the donor back into the swapped aliases, except any another actor has taken since
+        // Puts the donor back into the swapped aliases the player still holds. One a quest cleared or gave to someone
+        // else since is left alone: the donor lost it.
         void RestoreSwappedAliases(RE::Actor* a_donor);
         // Moves outside quest aliases the puppet was forced into during self-dialogue to the player, tracked as swapped
         // so the donor gets them on revert
         void AdoptPuppetAliases(RE::Actor* a_puppet, RE::Actor* a_player);
         // Moves aliases a quest filled with the donor during the session to the player, tracked as swapped aliases
         void SwapNewDonorAliases();
-        // Stops tracking swapped aliases a quest has cleared or given to someone else
-        void DropReleasedAliases();
 
+        // Whether the alias was moved from the donor to the player this session; a quest may have released it since.
         // Any thread (ScriptEventFilter asks from the VM's event hook)
         bool IsSwappedAlias(RE::FormID a_questFormID, std::uint32_t a_aliasID) const;
         void Clear();
 
-        // Whether a swapped alias gives its holder a_faction. The player gets these with the aliases, so
+        // Whether a swapped alias the player still holds gives it a_faction. The player gets these with the aliases, so
         // FactionStash leaves them out of the factions it moves.
         bool IsAliasFaction(const RE::TESFaction* a_faction) const;
 
