@@ -2,6 +2,7 @@
 #include "Lifecycle.h"
 #include "ActorHooks.h"
 #include "AliasSwapManager.h"
+#include "CombatAI.h"
 #include "ConditionHooks.h"
 #include "DialogueManager.h"
 #include "DonorActivity.h"
@@ -24,6 +25,7 @@ namespace InTheirShoes::Lifecycle {
     void OnInputLoaded() {
         IdleAIManager::GetSingleton()->Initialize();
         PlayerMoveSpeed::Install();
+        CombatAI::Install();
     }
 
     void OnDataLoaded() {
@@ -53,12 +55,17 @@ namespace InTheirShoes::Lifecycle {
         }
     }
 
+    void OnSaveGame() {
+        CombatAI::OnSaveGame();
+    }
+
     void OnGameRevert() {
         ImpersonationManager::GetSingleton()->OnRevert();
         AliasSwapManager::GetSingleton()->Clear();
         for (auto* stash : SessionStash::All()) {
             stash->Clear();
         }
+        CombatAI::Clear();
         IdleAIManager::GetSingleton()->Clear();
         DialogueManager::GetSingleton()->Clear();
         PlayerVoice::GetSingleton()->Clear();
@@ -73,6 +80,7 @@ namespace InTheirShoes::Lifecycle {
     void OnFrame() {
         GameClock::Tick();
         IdleAIManager::GetSingleton()->Update();
+        CombatAI::Update(IdleAIManager::GetSingleton()->IsDrivingPlayer());
         DialogueManager::GetSingleton()->Update();
         ImpersonationManager::GetSingleton()->Tick();
     }

@@ -24,6 +24,8 @@ void MessageHandler(SKSE::MessagingInterface::Message* a_msg) {
         InTheirShoes::Lifecycle::OnDataLoaded();
     } else if (a_msg->type == SKSE::MessagingInterface::kPostLoadGame) {
         InTheirShoes::Lifecycle::OnPostLoadGame();
+    } else if (a_msg->type == SKSE::MessagingInterface::kSaveGame) {
+        InTheirShoes::Lifecycle::OnSaveGame();
     }
 }
 

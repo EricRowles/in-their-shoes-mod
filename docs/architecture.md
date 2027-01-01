@@ -21,6 +21,7 @@ In Their Shoes is an SKSE plugin (C++, CommonLibSSE-NG) with a thin Papyrus laye
   - The player has the donor's linked references (e.g. the idle marker its package uses) instead of the Dragonborn's. When the session ends, the donor gets the player's linked references as they are then.
   - The player keeps the Dragonborn's relationships (followers, spouse). Where the Dragonborn has none with an actor, the donor's apply, so the donor's family, friends and enemies treat the player as the donor. The puppet keeps the Dragonborn's. Class checks answer with the donor's class.
   - With the player idle, the player runs the donor's AI packages, its default ones (such as DefaultMasterPackage) included, and sandboxes around the donor's home rather than where it stands. Idle time is game time: menus and the game window being in the background pause it. Not while the player is in furniture it used itself (a chair, a crafting station), or while something else (a scene, another mod) has the player AI-controlled; idle AI never takes that control away. Only input that acts in the world takes control back: moving, attacking, drawing a weapon, activating, jumping, sneaking or shouting. Moving also ends an idle animation the player is in (sweeping), as it gets the player out of furniture. Other keys (menus, hotkeys, the camera, Run) don't, so the player can manage equipment while idle AI walks. A package that would greet the Dragonborn walks to the puppet instead and opens dialogue. A package picked in the MCM outranks the donor's packages, its quest packages (such as a follower's Follow) included.
+  - While idle AI drives the player, it also fights for the player, as the donor would: with the donor's combat style, weapons, spells and shouts, and its combat packages (such as a boss's unique spell when its conditions hold), not the Dragonborn's own spells. The player joins a fight when an enemy targets it, puts its weapon away after, and goes back to the donor's packages. Input takes control back as it does out of combat; a player who stays idle in a fight is taken over after the idle delay. With Fight in Combat off in the MCM, or on Skyrim versions before 1.6.629, idle AI stops when combat starts.
   - Scripts don't see the items that change hands when a session begins or ends: the donor's inventory becomes the player's, not lost or gained. The donor's alias scripts also don't see items the player moves through a container, barter or gift menu, which is the Dragonborn's doing (a follower mod that takes back outfit pieces leaving the follower lets the player fill its outfit chest).
   - The player voices every line the donor would say. See [dialogue_system.md](dialogue_system.md).
   - The donor starts with no bounty. Bounty run up as the donor is dropped when the session ends, and the Dragonborn's comes back.
@@ -48,6 +49,9 @@ In Their Shoes is an SKSE plugin (C++, CommonLibSSE-NG) with a thin Papyrus laye
 | `ForceGreet` | Makes the idle player's force-greet packages greet the puppet, opening self-dialogue, and end after it |
 | `DonorActivity` | Records what NPCs' sandbox packages are doing, so the player resumes the donor's activity on impersonate |
 | `PlayerMoveSpeed` | Makes the AI walk or run the idle player as its Always Run setting says |
+| `CombatAI` | Gives the idle player the engine's combat AI while it is in combat, and takes it away after |
+| `CombatDonor` | Makes that AI use the donor's combat packages, combat style, spells and shouts |
+| `CombatAim` | Makes the player target and shoot at what that AI picks, not what the camera looks at |
 | `PackageRetarget` | Owns every runtime package edit: other actors' packages that target the donor (e.g. a companion following it) target the player, and packages the idle player runs that target the player target the puppet |
 | `FaceManager`, `StatManager`, `InventoryManager` | Copy appearance, stats, and items/spells between actors |
 | `RaceMenu` | Reads and replaces an actor's RaceMenu data, using RaceMenu's own preset functions |
@@ -59,11 +63,12 @@ In Their Shoes is an SKSE plugin (C++, CommonLibSSE-NG) with a thin Papyrus laye
 | `Papyrus` | `ITS_NG` natives, and trigger events that fire for the parked donor |
 | `NativeRedirect` | When enabled in the MCM, natives other mods' scripts call on the donor (or on the puppet in self-dialogue) run on the player |
 
-Support for appearance data that another mod keeps to itself goes in an add-on plugin (`SKSEPlugin/addons/`), which listens to `LookMessages` and has its own co-save data. The main plugin knows nothing about add-ons, and an add-on does nothing without the mod it is for.
+Support for another mod's own plugin goes in an add-on plugin (`SKSEPlugin/addons/`). One that handles appearance data the other mod keeps to itself listens to `LookMessages` and has its own co-save data. The main plugin knows nothing about add-ons, and an add-on does nothing without the mod it is for.
 
 | Add-on | Responsibility |
 |---|---|
 | `InTheirShoes_ErinRace.dll` | Keeps the Erin race's SkinTexture and tints with the Dragonborn's look, through that race's own plugin |
+| `InTheirShoes_Daegon.dll` | Stops a crash in the Daegon and Kaeserius mod's plugin when the player fights as Kaeserius without combat AI |
 
 Rules the code relies on:
 - Hooks that run in parallel with the game (conditions, voice types, AI procedures) read only `Session`, `Settings` and locked state.

@@ -23,6 +23,7 @@ namespace InTheirShoes {
             kIdleChatterInterval,   // Seconds of game time
             kNativeRedirectEnabled,
             kPuppetFollows,
+            kCombatAIEnabled,
             kTotal
         };
         static constexpr auto kCount = static_cast<std::size_t>(Id::kTotal);
@@ -43,6 +44,7 @@ namespace InTheirShoes {
             { "IdleChatterTime", 60.0f, 10.0f, 600.0f, false },
             { "NativeRedirectEnabled", 1.0f, 0.0f, 1.0f, true },
             { "PuppetFollowsPlayer", 1.0f, 0.0f, 1.0f, true },
+            { "CombatAIEnabled", 1.0f, 0.0f, 1.0f, true },
         } };
 
         // Case-insensitive, as Papyrus strings are
@@ -70,6 +72,7 @@ namespace InTheirShoes {
         float GetIdleChatterInterval() const { return Get(Id::kIdleChatterInterval); }
         bool IsNativeRedirectEnabled() const { return Get(Id::kNativeRedirectEnabled) != 0.0f; }
         bool DoesPuppetFollowPlayer() const { return Get(Id::kPuppetFollows) != 0.0f; }
+        bool IsCombatAIEnabled() const { return Get(Id::kCombatAIEnabled) != 0.0f; }
 
         // Back to the defaults, before a save loads or a new game starts
         void Reset() {

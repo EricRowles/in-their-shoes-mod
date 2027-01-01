@@ -23,7 +23,7 @@ CMAKE_BUILD_DIR = os.path.join(REPO_ROOT, "SKSEPlugin", "build", "release-msvc")
 SCRIPTS_SRC = os.path.join(REPO_ROOT, "source", "scripts")
 SCRIPTS_PEX_OUT = os.path.join(REPO_ROOT, "scripts")
 # The plugin and its add-ons (package_mod.py ships the same list)
-DLL_NAMES = ("InTheirShoes.dll", "InTheirShoes_ErinRace.dll")
+DLL_NAMES = ("InTheirShoes.dll", "InTheirShoes_ErinRace.dll", "InTheirShoes_Daegon.dll")
 DLL_REPO_DIR = os.path.join(REPO_ROOT, "SKSE", "Plugins")
 
 

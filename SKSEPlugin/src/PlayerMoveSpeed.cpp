@@ -1,5 +1,6 @@
 #include "PCH.h"
 #include "PlayerMoveSpeed.h"
+#include "CombatAI.h"
 #include "HookUtil.h"
 
 #include <atomic>
@@ -44,10 +45,10 @@ namespace InTheirShoes::PlayerMoveSpeed {
 
         SetMovementSpeed_t* g_original{ nullptr };
 
-        // Runs on AI threads: reads only g_speed
+        // Runs on AI threads: reads only g_speed and whether the combat AI fights, which picks its own speed
         void Hook_SetMovementSpeed(RE::AIProcess* a_process, RE::Actor* a_actor, std::uint32_t a_flags, bool a_usePackageSpeed) {
             const auto speed = g_speed.load();
-            if (speed == Speed::kEngine || !a_actor || !a_actor->IsPlayerRef()) {
+            if (speed == Speed::kEngine || !a_actor || !a_actor->IsPlayerRef() || CombatAI::IsFighting()) {
                 return g_original(a_process, a_actor, a_flags, a_usePackageSpeed);
             }
             RE::ActorState::ActorState1 state{};

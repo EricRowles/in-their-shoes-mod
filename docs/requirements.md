@@ -50,7 +50,9 @@ This includes quest packages, so that the impersonator can move and speak in scr
 If the donor would normally open dialogue with the player, instead the impersonator will open dialogue with the puppet, as described below.
 
 ### Impersonation - Combat
-Impersonation in combat is not necessary at this time
+While idle AI drives the player, the player shall fight as the donor would: with the donor's combat style, equipment, spells and shouts, and any combat packages with unique spells or effects. This may be toggled in the MCM. When toggled off, idle AI stops in combat.
+
+The user can take control back at any time during a fight.
 
 ### Puppet
 While impersonating, a puppet will follow the impersonator. This may be toggled in the MCM. If toggled off, the puppet may either stand still or disappear. When toggled on, the puppet shall teleport to the player.

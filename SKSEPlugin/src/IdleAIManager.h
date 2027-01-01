@@ -53,7 +53,7 @@ namespace InTheirShoes {
 
         enum class StopReason {
             kInput,         // The player pressed a key that acts in the world
-            kCombat,
+            kCombat,        // With combat AI off (CombatAI)
             kMenu,          // A menu idle AI can't run through (dialogue, loading, ...)
             kSelfDialogue,
             kInactive,      // Idle AI turned off, or no impersonation
@@ -121,6 +121,8 @@ namespace InTheirShoes {
         // --- Main thread ---
         // Idle AI turned AI-driven on (PlayerCharacter::SetAIDriven) and hasn't turned it off
         bool _owned{ false };
+        // The player was in combat on the last update of running idle AI
+        bool _inCombat{ false };
         // Game time the player has been eligible for idle AI without acting
         float _idleSeconds{ 0.0f };
         LogOnChange<PlayerBusy> _blockedBy;

@@ -9,6 +9,8 @@ namespace InTheirShoes::Lifecycle {
     void OnInputLoaded();
     void OnDataLoaded();
     void OnPostLoadGame();
+    // Before the save is written
+    void OnSaveGame();
 
     // Before a save loads or a new game starts (the co-save revert callback)
     void OnGameRevert();

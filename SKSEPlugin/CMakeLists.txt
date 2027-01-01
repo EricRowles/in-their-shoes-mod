@@ -28,6 +28,12 @@ add_library(${PROJECT_NAME} SHARED
     src/PlayerBusy.cpp
     src/PlayerMoveSpeed.h
     src/PlayerMoveSpeed.cpp
+    src/CombatAI.h
+    src/CombatAI.cpp
+    src/CombatDonor.h
+    src/CombatDonor.cpp
+    src/CombatAim.h
+    src/CombatAim.cpp
     src/Session.h
     src/Settings.h
     src/Lifecycle.h
@@ -90,7 +96,12 @@ add_library(InTheirShoes_ErinRace SHARED
     addons/ErinRace/ErinRace.cpp
 )
 
-foreach(plugin ${PROJECT_NAME} InTheirShoes_ErinRace)
+# Add-on for the Daegon and Kaeserius mod: guards a function of its plugin that crashes on the player
+add_library(InTheirShoes_Daegon SHARED
+    addons/Daegon/main.cpp
+)
+
+foreach(plugin ${PROJECT_NAME} InTheirShoes_ErinRace InTheirShoes_Daegon)
     target_include_directories(${plugin} PRIVATE
         src
         "${CMAKE_CURRENT_BINARY_DIR}/generated"

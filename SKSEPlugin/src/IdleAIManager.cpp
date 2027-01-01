@@ -1,6 +1,8 @@
 #include "PCH.h"
 #include "IdleAIManager.h"
 #include "AliasSwapManager.h"
+#include "CombatAI.h"
+#include "CombatDonor.h"
 #include "Session.h"
 #include "ForceGreet.h"
 #include "Forms.h"
@@ -17,6 +19,7 @@
 #include <cmath>
 #include <span>
 #include <string>
+#include <utility>
 
 namespace InTheirShoes {
 
@@ -168,7 +171,7 @@ namespace InTheirShoes {
             ForceGreet::ReleaseGreetedPackage();
             return;
         }
-        if (player->IsInCombat()) {
+        if (player->IsInCombat() && !CombatAI::IsEnabled()) {
             Disengage(player, StopReason::kCombat);
         } else if (IsRunning() && IsMenuThatStopsIdleAI()) {
             Disengage(player, StopReason::kMenu);
@@ -186,8 +189,12 @@ namespace InTheirShoes {
         // Idle time is game time (GameClock) while the player could be driven. Menus and the window being in the
         // background pause it (so alt+tab can't use it up, #45); anything that would stop idle AI resets it.
         // Sitting, sleeping or crafting counts as doing something, so idle AI doesn't walk the player away.
-        const auto blockedBy = WhatBlocks(a_player, BusyChecks(BusyCheck::kCombat, BusyCheck::kAIControlled, BusyCheck::kFurniture,
-                                                        BusyCheck::kWindowInactive, BusyCheck::kMenu));
+        // So does combat, unless the combat AI can fight for the player.
+        BusyChecks checks(BusyCheck::kAIControlled, BusyCheck::kFurniture, BusyCheck::kWindowInactive, BusyCheck::kMenu);
+        if (!CombatAI::IsEnabled()) {
+            checks.set(BusyCheck::kCombat);
+        }
+        const auto blockedBy = WhatBlocks(a_player, checks);
         LogPlayerBusy(_blockedBy, blockedBy, "Idle AI"sv);
         if (blockedBy != PlayerBusy::kNo) {
             if (blockedBy != PlayerBusy::kWindowInactive && blockedBy != PlayerBusy::kMenu) {
@@ -215,6 +222,13 @@ namespace InTheirShoes {
             SyncDonorPackagesToPlayer();
         }
         LogRunningPackage();
+
+        const bool wasInCombat = std::exchange(_inCombat, a_player->IsInCombat());
+        if (_inCombat) return;  // CombatAI has the player
+        // An NPC puts its weapon away when it goes back to its packages; the player would keep it out
+        if (wasInCombat && a_player->AsActorState()->IsWeaponDrawn()) {
+            a_player->DrawWeaponMagicHands(false);
+        }
         ForceGreet::GreetPuppetInRange();
     }
 
@@ -272,6 +286,7 @@ namespace InTheirShoes {
         ForceGreet::AllowNewAttempt();
         _loggedPackage.Reset();
         _scenePackagesRunning = false;
+        _inCombat = false;
         _lastPackageSyncTime = GameClock::Now();
         if (auto* scene = GetPlayingScene(a_player)) {
             _syncedScenePhase = { scene->GetFormID(), scene->currentPhaseIndex };
@@ -407,7 +422,7 @@ namespace InTheirShoes {
         // The donor's current package is the activity (an idle marker's sweeping, a mod's drink carrying), and its
         // props come with its animations; the donor's idle form isn't recorded, so it can't be played alone
         auto* player = RE::PlayerCharacter::GetSingleton();
-        if (!player || player->IsInCombat() || !Settings::GetSingleton()->IsIdleAIEnabled() ||
+        if (!player || (player->IsInCombat() && !CombatAI::IsEnabled()) || !Settings::GetSingleton()->IsIdleAIEnabled() ||
             !Session::GetSingleton()->IsActive()) {
             return false;
         }
@@ -484,6 +499,7 @@ namespace InTheirShoes {
         if (!donorBase || !playerBase) return;
 
         RetargetAliasPackagesToPuppet();
+        CombatDonor::RetargetPackagesToPuppet(donor, puppet);
 
         // The donor's base packages go on the player's base record (ForceGreets retargeted to the puppet, other
         // player-targeted ones skipped); swapped aliases apply theirs directly; the MCM's package outranks both.

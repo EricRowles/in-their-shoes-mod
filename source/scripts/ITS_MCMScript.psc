@@ -8,6 +8,7 @@ ITS_QuestScript Property ITS_Quest Auto
 Int _oid_idleAI
 Int _oid_idleTimeout
 Int _oid_idlePackage
+Int _oid_combatAI
 Int _oid_idleChatterTime
 Int _oid_npcVoice
 Int _oid_nativeRedirect
@@ -87,8 +88,9 @@ Event OnPageReset(String page)
 	_oid_idleAI = AddToggleOption("Enabled", IsOn("IdleAIEnabled"))
 	_oid_idleTimeout = AddSliderOption("Idle Delay", ITS_NG.GetSetting("IdleAITimeout"), "{1} s", FlagsFor("IdleAIEnabled"))
 	_oid_idlePackage = AddMenuOption("Idle Package", GetIdlePackageNames()[ITS_NG.GetSetting("IdleAIPackage") as Int], FlagsFor("IdleAIEnabled"))
+	_oid_combatAI = AddToggleOption("Fight in Combat", IsOn("CombatAIEnabled"), FlagsFor("IdleAIEnabled"))
 
-	SetCursorPosition(14)
+	SetCursorPosition(16)
 	AddHeaderOption("Advanced")
 	_oid_nativeRedirect = AddToggleOption("Redirect Script Calls", IsOn("NativeRedirectEnabled"))
 
@@ -108,7 +110,10 @@ Event OnOptionSelect(Int option)
 	If option == _oid_idleAI
 		Toggle(option, "IdleAIEnabled", True)
 		SetOptionFlags(_oid_idleTimeout, FlagsFor("IdleAIEnabled"), True)
-		SetOptionFlags(_oid_idlePackage, FlagsFor("IdleAIEnabled"))
+		SetOptionFlags(_oid_idlePackage, FlagsFor("IdleAIEnabled"), True)
+		SetOptionFlags(_oid_combatAI, FlagsFor("IdleAIEnabled"))
+	ElseIf option == _oid_combatAI
+		Toggle(option, "CombatAIEnabled")
 	ElseIf option == _oid_npcVoice
 		Toggle(option, "NPCVoiceEnabled", True)
 		SetOptionFlags(_oid_idleChatterTime, FlagsFor("NPCVoiceEnabled"))
@@ -200,6 +205,8 @@ Event OnOptionHighlight(Int option)
 		SetInfoText("Seconds of player inactivity before idle movement begins.")
 	ElseIf option == _oid_idlePackage
 		SetInfoText("What you do when idle AI starts. Default runs the NPC's own packages. Any other choice runs instead of them, even while the NPC is a follower.")
+	ElseIf option == _oid_combatAI
+		SetInfoText("While your character moves on its own, it fights back the way the NPC would. When off, it stops moving on its own in combat.")
 	ElseIf option == _oid_npcVoice
 		SetInfoText("Enables donor NPC voice comments and voice identity on the player while impersonating.")
 	ElseIf option == _oid_idleChatterTime
