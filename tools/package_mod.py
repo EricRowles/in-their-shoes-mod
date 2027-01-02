@@ -11,7 +11,8 @@ import zipfile
 import argparse
 import subprocess
 
-from build_and_deploy import DLL_NAMES
+# The add-on DLLs (build_and_deploy.DLL_NAMES) are left out of the release
+PLUGIN_DLL = "InTheirShoes.dll"
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 CMAKE_LISTS = os.path.join(REPO_ROOT, "SKSEPlugin", "CMakeLists.txt")
@@ -29,7 +30,7 @@ def get_manifest():
     """Returns the list of relative file paths to include in the package."""
     manifest = [
         "InTheirShoes.esp",
-        *(os.path.join("SKSE", "Plugins", name) for name in DLL_NAMES),
+        os.path.join("SKSE", "Plugins", PLUGIN_DLL),
     ]
     
     scripts_dir = os.path.join(REPO_ROOT, "scripts")
