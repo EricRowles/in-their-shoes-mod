@@ -1,10 +1,8 @@
 #pragma once
 
 #include "PackageUtil.h"
-#include <set>
 #include <unordered_map>
 #include <unordered_set>
-#include <utility>
 
 namespace InTheirShoes {
 
@@ -27,9 +25,6 @@ namespace InTheirShoes {
         // Returns whether any changed.
         bool RetargetPlayerToPuppet(RE::TESPackage* a_pkg, RE::Actor* a_puppet);
         void RestorePlayerToPuppet();
-        // Logs, once each, the other actors running a package retargeted to the puppet: sharing the form, they head
-        // for the puppet instead of the player (#9)
-        void LogOthersRunningPuppetPackages();
 
         // Writes every original back (before a save loads)
         void RestoreAll();
@@ -57,9 +52,6 @@ namespace InTheirShoes {
         std::unordered_map<RE::PackageLocation*, Edit<PackageUtil::LocationValue>> _locations;
         // Packages the donor rule changed, whose running actors re-evaluate when it changes
         std::unordered_set<RE::TESPackage*> _donorPackages;
-        // Packages the puppet rule changed, and the other actors already logged running one
-        std::unordered_set<RE::TESPackage*> _puppetPackages;
-        std::set<std::pair<RE::TESPackage*, RE::FormID>> _loggedSharers;
     };
 
 }

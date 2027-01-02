@@ -556,7 +556,6 @@ namespace InTheirShoes {
                 return RE::BSContainer::ForEachResult::kContinue;
             });
         }
-        retarget.LogOthersRunningPuppetPackages();
 
         std::vector<RE::TESPackage*> playerPkgs;
         for (auto* pkg : playerBase->aiPackages.packages) {
