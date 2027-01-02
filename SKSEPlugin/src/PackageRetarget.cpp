@@ -145,6 +145,7 @@ namespace InTheirShoes {
         });
 
         if (changed) {
+            _puppetPackages.insert(a_pkg);
             SKSE::log::info("Retargeted package {:08X} from player to puppet {:08X}", a_pkg->GetFormID(), a_puppet->GetFormID());
         }
         return changed;
@@ -160,10 +161,25 @@ namespace InTheirShoes {
             locations += std::exchange(edit.toPuppet, false);
         }
         _puppet = nullptr;
+        _puppetPackages.clear();
+        _loggedSharers.clear();
         ApplyAll();
         if (targets || locations) {
             SKSE::log::info("Restored {} package targets and {} package locations retargeted to the puppet", targets, locations);
         }
+    }
+
+    void PackageRetarget::LogOthersRunningPuppetPackages() {
+        auto* processLists = RE::ProcessLists::GetSingleton();
+        if (!processLists || _puppetPackages.empty()) return;
+        processLists->ForEachHighActor([&](RE::Actor* a_actor) {
+            auto* pkg = a_actor->IsPlayerRef() ? nullptr : a_actor->GetCurrentPackage();
+            if (pkg && _puppetPackages.contains(pkg) && _loggedSharers.emplace(pkg, a_actor->GetFormID()).second) {
+                SKSE::log::warn("Actor {:08X} ({}) is running package {:08X}, which is retargeted to the puppet",
+                    a_actor->GetFormID(), a_actor->GetName(), pkg->GetFormID());
+            }
+            return RE::BSContainer::ForEachResult::kContinue;
+        });
     }
 
     void PackageRetarget::RestoreAll() {
@@ -176,6 +192,8 @@ namespace InTheirShoes {
         _targets.clear();
         _locations.clear();
         _donorPackages.clear();
+        _puppetPackages.clear();
+        _loggedSharers.clear();
         _donor = nullptr;
         _puppet = nullptr;
     }
