@@ -135,8 +135,8 @@ Function DoImpersonate(Actor a_donor)
 		PlayerRef.StopCombat()
 		SyncWithPlugin()
 		a_donor.EvaluatePackage()	; the OriginalDonor alias's hold-position package keeps it at the storage marker
-		; The player takes over the donor's chair, bed, workstation or idle. The screen stays black until it's in
-		; the furniture.
+		; With the CopyActivityEnabled setting on (it's off, and not in the MCM), the player takes over the donor's
+		; chair, bed, workstation or idle. The screen stays black until it's in the furniture.
 		If ITS_NG.TakeOverDonorActivity() == 1
 			WaitUntilSettledInFurniture(5.0)
 		EndIf

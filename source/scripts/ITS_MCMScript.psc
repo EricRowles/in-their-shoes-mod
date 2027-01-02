@@ -7,26 +7,16 @@ ITS_QuestScript Property ITS_Quest Auto
 ; Option IDs
 Int _oid_idleAI
 Int _oid_idleTimeout
-Int _oid_idlePackage
+Int _oid_genericSandbox
 Int _oid_combatAI
 Int _oid_idleChatterTime
 Int _oid_npcVoice
-Int _oid_nativeRedirect
 Int _oid_puppetFollows
 Int _oid_revert
 Bool _pendingRevert = False
 
 Int Function GetVersion()
 	Return 2
-EndFunction
-
-; Default, then the plugin's Forms::idlePackages in order (its IdleAIPackage range matches)
-String[] Function GetIdlePackageNames()
-	String[] names = new String[3]
-	names[0] = "Default"
-	names[1] = "Sandbox (wide)"
-	names[2] = "Sandbox (close)"
-	Return names
 EndFunction
 
 Bool Function IsOn(String a_setting)
@@ -81,18 +71,14 @@ Event OnPageReset(String page)
 	; Gaps between sections use SetCursorPosition, not AddEmptyOption: SkyUI versions disagree on whether
 	; AddEmptyOption returns an Int, and a mismatch logs a Papyrus error every time the page opens.
 
-	; Left column: Idle Movement, then Advanced
+	; Left column: Idle Movement
 	SetCursorPosition(4)
 	SetCursorFillMode(TOP_TO_BOTTOM)
 	AddHeaderOption("Idle Movement")
 	_oid_idleAI = AddToggleOption("Enabled", IsOn("IdleAIEnabled"))
 	_oid_idleTimeout = AddSliderOption("Idle Delay", ITS_NG.GetSetting("IdleAITimeout"), "{1} s", FlagsFor("IdleAIEnabled"))
-	_oid_idlePackage = AddMenuOption("Idle Package", GetIdlePackageNames()[ITS_NG.GetSetting("IdleAIPackage") as Int], FlagsFor("IdleAIEnabled"))
-	_oid_combatAI = AddToggleOption("Fight in Combat", IsOn("CombatAIEnabled"), FlagsFor("IdleAIEnabled"))
-
-	SetCursorPosition(16)
-	AddHeaderOption("Advanced")
-	_oid_nativeRedirect = AddToggleOption("Redirect Script Calls", IsOn("NativeRedirectEnabled"))
+	_oid_genericSandbox = AddToggleOption("Generic Sandbox", IsOn("GenericSandboxEnabled"), FlagsFor("IdleAIEnabled"))
+	_oid_combatAI = AddToggleOption("Combat AI", IsOn("CombatAIEnabled"), FlagsFor("IdleAIEnabled"))
 
 	; Right column: NPC Voice, then Dragonborn
 	SetCursorPosition(5)
@@ -110,15 +96,15 @@ Event OnOptionSelect(Int option)
 	If option == _oid_idleAI
 		Toggle(option, "IdleAIEnabled", True)
 		SetOptionFlags(_oid_idleTimeout, FlagsFor("IdleAIEnabled"), True)
-		SetOptionFlags(_oid_idlePackage, FlagsFor("IdleAIEnabled"), True)
+		SetOptionFlags(_oid_genericSandbox, FlagsFor("IdleAIEnabled"), True)
 		SetOptionFlags(_oid_combatAI, FlagsFor("IdleAIEnabled"))
+	ElseIf option == _oid_genericSandbox
+		Toggle(option, "GenericSandboxEnabled")
 	ElseIf option == _oid_combatAI
 		Toggle(option, "CombatAIEnabled")
 	ElseIf option == _oid_npcVoice
 		Toggle(option, "NPCVoiceEnabled", True)
 		SetOptionFlags(_oid_idleChatterTime, FlagsFor("NPCVoiceEnabled"))
-	ElseIf option == _oid_nativeRedirect
-		Toggle(option, "NativeRedirectEnabled")
 	ElseIf option == _oid_puppetFollows
 		Toggle(option, "PuppetFollowsPlayer")
 	ElseIf option == _oid_revert
@@ -183,36 +169,19 @@ Event OnOptionSliderAccept(Int option, Float value)
 	EndIf
 EndEvent
 
-Event OnOptionMenuOpen(Int option)
-	If option == _oid_idlePackage
-		SetMenuDialogOptions(GetIdlePackageNames())
-		SetMenuDialogStartIndex(ITS_NG.GetSetting("IdleAIPackage") as Int)
-		SetMenuDialogDefaultIndex(0)
-	EndIf
-EndEvent
-
-Event OnOptionMenuAccept(Int option, Int index)
-	If option == _oid_idlePackage && index >= 0
-		ITS_NG.SetSetting("IdleAIPackage", index)
-		SetMenuOptionValue(_oid_idlePackage, GetIdlePackageNames()[index])
-	EndIf
-EndEvent
-
 Event OnOptionHighlight(Int option)
 	If option == _oid_idleAI
-		SetInfoText("Your character moves on its own after a few seconds of inactivity.")
+		SetInfoText("While idle, apply packages to impersonate NPC movement.")
 	ElseIf option == _oid_idleTimeout
-		SetInfoText("Seconds of player inactivity before idle movement begins.")
-	ElseIf option == _oid_idlePackage
-		SetInfoText("What you do when idle AI starts. Default runs the NPC's own packages. Any other choice runs instead of them, even while the NPC is a follower.")
+		SetInfoText("Idle time before engaging packages.")
+	ElseIf option == _oid_genericSandbox
+		SetInfoText("While idle, sandbox in the current location instead of using the NPC packages.")
 	ElseIf option == _oid_combatAI
-		SetInfoText("While your character moves on its own, it fights back the way the NPC would. When off, it stops moving on its own in combat.")
+		SetInfoText("Add combat to the idle AI. May be unstable if the NPC has complex combat behavior.")
 	ElseIf option == _oid_npcVoice
-		SetInfoText("Enables donor NPC voice comments and voice identity on the player while impersonating.")
+		SetInfoText("Adds the NPC voice to the player while impersonating.")
 	ElseIf option == _oid_idleChatterTime
-		SetInfoText("Seconds between ambient idle dialogue chatter lines while impersonating an NPC (up to 10 minutes).")
-	ElseIf option == _oid_nativeRedirect
-		SetInfoText("Papyrus scripts target the player instead of the NPC. SKSE scripts are unaffected.\nDisabling may affect dialogue playback")
+		SetInfoText("Seconds between idle dialogue lines while impersonating.")
 	ElseIf option == _oid_puppetFollows
 		SetInfoText("Controls whether the Dragonborn follows you as a teammate.")
 	ElseIf option == _oid_revert

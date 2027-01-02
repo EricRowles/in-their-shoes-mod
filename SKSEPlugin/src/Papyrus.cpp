@@ -47,8 +47,8 @@ namespace InTheirShoes::Papyrus {
             const auto id = FindSetting(a_name);
             if (!id) return;
             Settings::GetSingleton()->Set(*id, a_value);
-            if (*id == Settings::Id::kIdlePackage) {
-                IdleAIManager::GetSingleton()->OnIdlePackageChanged();
+            if (*id == Settings::Id::kGenericSandbox) {
+                IdleAIManager::GetSingleton()->OnGenericSandboxChanged();
             } else if (*id == Settings::Id::kPuppetFollows) {
                 ImpersonationManager::GetSingleton()->OnPuppetFollowsChanged();
             }
@@ -148,6 +148,8 @@ namespace InTheirShoes::Papyrus {
         // the same marker or seat, so a seated eater keeps eating: starting the package after the engine seated the
         // player made it stand up. Otherwise the player takes the donor's furniture, or else runs its package.
         std::int32_t TakeOverDonorActivity(RE::StaticFunctionTag*) {
+            // Off, and not in the MCM: getting into some furniture (a bed, a shelf to sit on) takes several seconds (#48)
+            if (!Settings::GetSingleton()->IsCopyActivityEnabled()) return 0;
             auto& idleAI = *IdleAIManager::GetSingleton();
             if (const auto resume = DonorActivity::Arm(); resume != DonorActivity::Resume::kNone) {
                 if (idleAI.StartNow()) return resume == DonorActivity::Resume::kFurniture ? 1 : 2;

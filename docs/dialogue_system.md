@@ -18,7 +18,7 @@ Opens when the player activates the puppet, or when a donor package that would g
 ## Speech
 
 - **Self-dialogue lines:** the puppet runs the line unheard, without moving its mouth or gesturing, so the game paces the conversation as it does for any NPC, while the player voices it.
-- **Lines scripts give the donor** (e.g. a follower's reply to another follower) are spoken by the player when the MCM's script redirect is on.
+- **Lines scripts give the donor** (e.g. a follower's reply to another follower) are spoken by the player.
 - **Scene lines** the player is given through the donor's aliases are voiced by the player. Idle AI keeps running during scenes and runs the scene's package actions for the player. While idle AI moves the player, the player's scene lines wait until it stops.
 - **Skipping and ending a line:** the game handles these as it does for an NPC's line, and the player's voice stops when the puppet's line does.
 - Outside self-dialogue the puppet says nothing.
@@ -29,4 +29,4 @@ When the cooldown (MCM, in game time: menus and pauses don't count) has passed a
 
 ## Follower recruitment
 
-Dialogue fragments act on the speaker, which in self-dialogue is the puppet. So with the MCM's script redirect on, during self-dialogue and just after it closes, what a fragment does to the puppet goes to the player (items, AI, factions, killing it), except teammate status and relationships, which go to the donor. With it off, those changes stay on the puppet. The player holds the donor's factions for the session, so the donor gets them on revert. Any quest alias the puppet is put into (e.g. a follower alias) moves to the player and counts for the donor's conditions. If a quest later clears the alias (e.g. dismissal), the donor loses it; otherwise the donor gets it on revert like its other aliases.
+Dialogue fragments act on the speaker, which in self-dialogue is the puppet. So during self-dialogue and just after it closes, what a fragment does to the puppet goes to the player (items, AI, factions, killing it), except teammate status and relationships, which go to the donor. The player holds the donor's factions for the session, so the donor gets them on revert. Any quest alias the puppet is put into (e.g. a follower alias) moves to the player and counts for the donor's conditions. If a quest later clears the alias (e.g. dismissal), the donor loses it; otherwise the donor gets it on revert like its other aliases.

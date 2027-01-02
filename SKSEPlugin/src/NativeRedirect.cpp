@@ -3,7 +3,6 @@
 #include "GameUtil.h"
 #include "LogUtil.h"
 #include "Session.h"
-#include "Settings.h"
 
 #include <array>
 #include <tuple>
@@ -249,7 +248,7 @@ namespace InTheirShoes::NativeRedirect {
                 return true;
             }
             if (caller && !IsOurScript(*caller) && a_this->GetName() == SetOutfitName() &&
-                (HoldsForm(a_self, Session::GetPlayer()) || (GetStandIn(a_self, session) && Settings::GetSingleton()->IsNativeRedirectEnabled()))) {
+                (HoldsForm(a_self, Session::GetPlayer()) || GetStandIn(a_self, session))) {
                 Variable donorSelf;
                 if (GetObjectFor(a_vm, session.GetDonor(), "Actor", donorSelf)) {
                     const auto page = a_frame.GetPageForFrame();
@@ -262,10 +261,7 @@ namespace InTheirShoes::NativeRedirect {
                     return result;
                 }
             }
-            if (!Settings::GetSingleton()->IsNativeRedirectEnabled() || !session.IsActive() || !IsRedirectedClass(a_this->GetObjectTypeName())) {
-                return call(a_self);
-            }
-            if (!caller || IsOurScript(*caller)) return call(a_self);
+            if (!caller || IsOurScript(*caller) || !IsRedirectedClass(a_this->GetObjectTypeName())) return call(a_self);
 
             const auto kind = GetKind(a_this->GetName());
             ArgumentSwap arguments(a_this, a_frame, *caller, kind, a_vm, session);

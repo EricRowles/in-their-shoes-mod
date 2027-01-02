@@ -37,8 +37,7 @@ namespace InTheirShoes::Forms {
 
         Lookup(dataHandler, playerFaction, 0x000DB1, kSkyrimPlugin, "PlayerFaction"sv);
         Lookup(dataHandler, playerWerewolfQuest, 0x02BA16, kSkyrimPlugin, "PlayerWerewolfQuest"sv);
-        Lookup(dataHandler, idlePackages[0], 0x0BFB6B, kSkyrimPlugin, "DefaultSandboxCurrentLocation1024"sv);
-        Lookup(dataHandler, idlePackages[1], 0x0956B8, kSkyrimPlugin, "DefaultSandboxCurrentLocation256"sv);
+        Lookup(dataHandler, genericSandbox, 0x0BFB6B, kSkyrimPlugin, "DefaultSandboxCurrentLocation1024"sv);
 
         Lookup(dataHandler, dlc1PlayerVampireQuest, 0x0071D0, kDawnguardPlugin, "DLC1PlayerVampireQuest"sv);
 

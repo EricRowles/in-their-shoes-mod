@@ -117,7 +117,7 @@ namespace InTheirShoes {
                 // A switch to another donor ends the last session first, which put the Dragonborn's links back
                 _dragonborn = GetLinks(a_player);
                 // Read from the donor once: its placed reference's links (the ones packages use) don't change on their
-                // own. A script that changes them mid-session changes the player's instead when NativeRedirect is on.
+                // own. A script that changes them mid-session changes the player's instead (NativeRedirect).
                 const auto given = GetLinks(a_donor);
                 ReplaceLinks(a_player, given);
                 SKSE::log::info("Player took on {} donor linked refs ({} of the Dragonborn's set aside).", given.size(), _dragonborn.size());

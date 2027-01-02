@@ -13,9 +13,9 @@ String Function Impersonate(Actor a_donor, Actor a_puppet) Global Native
 ; gets their own appearance, stats, spells and gear back. Move the actors afterwards.
 String Function Revert() Global Native
 
-; Settings, by name: IdleAIEnabled, IdleAITimeout, IdleAIPackage, NPCVoiceEnabled, IdleChatterTime,
-; NativeRedirectEnabled, PuppetFollowsPlayer (Settings.h in the plugin). Toggles are 0 or 1. The plugin owns them and
-; saves them in its co-save; values are clamped to the setting's range.
+; Settings, by name: IdleAIEnabled, IdleAITimeout, GenericSandboxEnabled, NPCVoiceEnabled, IdleChatterTime,
+; PuppetFollowsPlayer, CombatAIEnabled, CopyActivityEnabled (Settings.h in the plugin).
+; Toggles are 0 or 1. The plugin owns them and saves them in its co-save; values are clamped to the setting's range.
 Float Function GetSetting(String a_name) Global Native
 Function SetSetting(String a_name, Float a_value) Global Native
 ; The setting's default, minimum and maximum
@@ -29,9 +29,9 @@ Bool Function OpenSelfDialogue(Actor a_speaker = None) Global Native
 String Function ValidateImpersonateTarget(Actor a_target) Global Native
 
 ; The player takes over what the donor was doing when Impersonate parked it. Call after moving the player to the
-; donor's spot. Returns 0 = nothing, 1 = the player is getting into the donor's furniture (chair, bed, crafting
-; station...; wait for IsPlayerSettledInFurniture), 2 = idle AI started at once, so the player carries on with the
-; donor's package (sweeping on the same marker, carrying drinks...).
+; donor's spot. Returns 0 = nothing (always, with the CopyActivityEnabled setting off), 1 = the player is getting
+; into the donor's furniture (chair, bed, crafting station...; wait for IsPlayerSettledInFurniture), 2 = idle AI
+; started at once, so the player carries on with the donor's package (sweeping on the same marker, carrying drinks...).
 Int Function TakeOverDonorActivity() Global Native
 
 ; Whether the player is sitting or lying in furniture, past the enter animation

@@ -1,7 +1,5 @@
 #pragma once
 
-#include <array>
-
 namespace InTheirShoes::Forms {
 
     // The player's base record and reference, which have the same ID in every load order
@@ -26,8 +24,7 @@ namespace InTheirShoes::Forms {
     // Skyrim.esm
     inline RE::TESFaction* playerFaction{ nullptr };  // The Dragonborn's own; owns their homes and belongings
     inline RE::TESQuest* playerWerewolfQuest{ nullptr };
-    // The idle AI packages the MCM offers besides the donor's own, in its order (ITS_MCMScript.GetIdlePackageNames)
-    inline std::array<RE::TESPackage*, 2> idlePackages{};
+    inline RE::TESPackage* genericSandbox{ nullptr };  // DefaultSandboxCurrentLocation1024 (Settings::IsGenericSandboxEnabled)
 
     // Dawnguard.esm
     inline RE::TESQuest* dlc1PlayerVampireQuest{ nullptr };  // Vampire Lord transformation
