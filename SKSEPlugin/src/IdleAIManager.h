@@ -29,9 +29,9 @@ namespace InTheirShoes {
         // Requests from any thread, handled in the next Update()
         void OnImpersonationChanged();
         void OnSelfDialogueEnded();
-        // The MCM's idle package (Settings::GetIdlePackage): 0 runs the donor's own packages, n runs
-        // Forms::idlePackages[n - 1], which outranks the donor's (its quests' too)
-        void OnIdlePackageChanged();
+        // The MCM's generic sandbox (Settings::IsGenericSandboxEnabled) was turned on or off. It outranks the donor's
+        // packages (its quests' too).
+        void OnGenericSandboxChanged();
         void OnPostLoadGame();
         // Engages idle AI on the next frame nothing blocks it, rather than after the idle timeout, so the player
         // carries on with the donor's package (sweeping, carrying drinks) when impersonation starts (#48). Whether
@@ -115,7 +115,7 @@ namespace InTheirShoes {
         // --- Read by hooks on AI threads ---
         // Whether idle AI drives the player. Only the main thread changes it.
         std::atomic<bool> _running{ false };
-        // The package picked in the MCM, while it should run
+        // The MCM's generic sandbox, while it should run
         std::atomic<RE::TESPackage*> _pickedPackage{ nullptr };
 
         // --- Main thread ---
@@ -144,7 +144,7 @@ namespace InTheirShoes {
         };
         // The scene phase the packages were last synced for, so a new phase syncs at once
         ScenePhase _syncedScenePhase{};
-        // The player runs scene package actions, so the MCM's idle package is set aside until they end
+        // The player runs scene package actions, so the MCM's generic sandbox is set aside until they end
         bool _scenePackagesRunning{ false };
     };
 

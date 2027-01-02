@@ -7,8 +7,9 @@ ITS_QuestScript Property ITS_Quest Auto
 ; Option IDs
 Int _oid_idleAI
 Int _oid_idleTimeout
-Int _oid_idlePackage
+Int _oid_genericSandbox
 Int _oid_combatAI
+Int _oid_copyActivity
 Int _oid_idleChatterTime
 Int _oid_npcVoice
 Int _oid_nativeRedirect
@@ -18,15 +19,6 @@ Bool _pendingRevert = False
 
 Int Function GetVersion()
 	Return 2
-EndFunction
-
-; Default, then the plugin's Forms::idlePackages in order (its IdleAIPackage range matches)
-String[] Function GetIdlePackageNames()
-	String[] names = new String[3]
-	names[0] = "Default"
-	names[1] = "Sandbox (wide)"
-	names[2] = "Sandbox (close)"
-	Return names
 EndFunction
 
 Bool Function IsOn(String a_setting)
@@ -87,14 +79,14 @@ Event OnPageReset(String page)
 	AddHeaderOption("Idle Movement")
 	_oid_idleAI = AddToggleOption("Enabled", IsOn("IdleAIEnabled"))
 	_oid_idleTimeout = AddSliderOption("Idle Delay", ITS_NG.GetSetting("IdleAITimeout"), "{1} s", FlagsFor("IdleAIEnabled"))
-	_oid_idlePackage = AddMenuOption("Idle Package", GetIdlePackageNames()[ITS_NG.GetSetting("IdleAIPackage") as Int], FlagsFor("IdleAIEnabled"))
+	_oid_genericSandbox = AddToggleOption("Generic Sandbox While Idle", IsOn("GenericSandboxEnabled"), FlagsFor("IdleAIEnabled"))
 	_oid_combatAI = AddToggleOption("Fight in Combat", IsOn("CombatAIEnabled"), FlagsFor("IdleAIEnabled"))
 
 	SetCursorPosition(16)
 	AddHeaderOption("Advanced")
 	_oid_nativeRedirect = AddToggleOption("Redirect Script Calls", IsOn("NativeRedirectEnabled"))
 
-	; Right column: NPC Voice, then Dragonborn
+	; Right column: NPC Voice, Dragonborn, then Impersonation
 	SetCursorPosition(5)
 	SetCursorFillMode(TOP_TO_BOTTOM)
 	AddHeaderOption("NPC Voice")
@@ -104,16 +96,24 @@ Event OnPageReset(String page)
 	SetCursorPosition(13)
 	AddHeaderOption("Dragonborn")
 	_oid_puppetFollows = AddToggleOption("Dragonborn Follows You", IsOn("PuppetFollowsPlayer"))
+
+	SetCursorPosition(19)
+	AddHeaderOption("Impersonation")
+	_oid_copyActivity = AddToggleOption("Copy Animation", IsOn("CopyActivityEnabled"))
 EndEvent
 
 Event OnOptionSelect(Int option)
 	If option == _oid_idleAI
 		Toggle(option, "IdleAIEnabled", True)
 		SetOptionFlags(_oid_idleTimeout, FlagsFor("IdleAIEnabled"), True)
-		SetOptionFlags(_oid_idlePackage, FlagsFor("IdleAIEnabled"), True)
+		SetOptionFlags(_oid_genericSandbox, FlagsFor("IdleAIEnabled"), True)
 		SetOptionFlags(_oid_combatAI, FlagsFor("IdleAIEnabled"))
+	ElseIf option == _oid_genericSandbox
+		Toggle(option, "GenericSandboxEnabled")
 	ElseIf option == _oid_combatAI
 		Toggle(option, "CombatAIEnabled")
+	ElseIf option == _oid_copyActivity
+		Toggle(option, "CopyActivityEnabled")
 	ElseIf option == _oid_npcVoice
 		Toggle(option, "NPCVoiceEnabled", True)
 		SetOptionFlags(_oid_idleChatterTime, FlagsFor("NPCVoiceEnabled"))
@@ -183,30 +183,17 @@ Event OnOptionSliderAccept(Int option, Float value)
 	EndIf
 EndEvent
 
-Event OnOptionMenuOpen(Int option)
-	If option == _oid_idlePackage
-		SetMenuDialogOptions(GetIdlePackageNames())
-		SetMenuDialogStartIndex(ITS_NG.GetSetting("IdleAIPackage") as Int)
-		SetMenuDialogDefaultIndex(0)
-	EndIf
-EndEvent
-
-Event OnOptionMenuAccept(Int option, Int index)
-	If option == _oid_idlePackage && index >= 0
-		ITS_NG.SetSetting("IdleAIPackage", index)
-		SetMenuOptionValue(_oid_idlePackage, GetIdlePackageNames()[index])
-	EndIf
-EndEvent
-
 Event OnOptionHighlight(Int option)
 	If option == _oid_idleAI
 		SetInfoText("Your character moves on its own after a few seconds of inactivity.")
 	ElseIf option == _oid_idleTimeout
 		SetInfoText("Seconds of player inactivity before idle movement begins.")
-	ElseIf option == _oid_idlePackage
-		SetInfoText("What you do when idle AI starts. Default runs the NPC's own packages. Any other choice runs instead of them, even while the NPC is a follower.")
+	ElseIf option == _oid_genericSandbox
+		SetInfoText("While idle, you wander around and use nearby objects instead of following the NPC's own routine, even while the NPC is a follower.")
 	ElseIf option == _oid_combatAI
 		SetInfoText("While your character moves on its own, it fights back the way the NPC would. When off, it stops moving on its own in combat.")
+	ElseIf option == _oid_copyActivity
+		SetInfoText("When you impersonate an NPC, you carry on with what it was doing, such as sitting, sleeping or sweeping. The screen can stay black for several seconds while you get into place.")
 	ElseIf option == _oid_npcVoice
 		SetInfoText("Enables donor NPC voice comments and voice identity on the player while impersonating.")
 	ElseIf option == _oid_idleChatterTime

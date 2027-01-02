@@ -125,7 +125,7 @@ namespace InTheirShoes {
     }
 
     // The engine asks this first when it picks an actor's package (AE 37172), and runs whatever it returns: nothing
-    // ties the package to an alias. So the MCM's package is returned here, which outranks every other package.
+    // ties the package to an alias. So the MCM's generic sandbox is returned here, which outranks every other package.
     // Swapped aliases' packages made a player using furniture stand up while not AI-driven (#42), so none is
     // picked unless idle AI runs. Runs on AI threads: reads only Session and atomics.
     RE::TESPackage* IdleAIManager::Hook_Player_CheckForCurrentAliasPackage(RE::Actor* a_this) {
@@ -450,7 +450,7 @@ namespace InTheirShoes {
         }
     }
 
-    void IdleAIManager::OnIdlePackageChanged() {
+    void IdleAIManager::OnGenericSandboxChanged() {
         Post(kPackageChanged);
     }
 
@@ -459,15 +459,14 @@ namespace InTheirShoes {
     }
 
     void IdleAIManager::UpdatePickedPackage() {
-        const auto index = static_cast<std::size_t>(Settings::GetSingleton()->GetIdlePackage());
         // Scene package actions come from the player's base record, which the picked package would outrank
-        const bool applies = IsRunning() && !_scenePackagesRunning && index > 0 && index <= Forms::idlePackages.size();
-        auto* picked = applies ? Forms::idlePackages[index - 1] : nullptr;
+        const bool applies = IsRunning() && !_scenePackagesRunning && Settings::GetSingleton()->IsGenericSandboxEnabled();
+        auto* picked = applies ? Forms::genericSandbox : nullptr;
         if (_pickedPackage.exchange(picked) == picked) return;
         if (auto* player = RE::PlayerCharacter::GetSingleton()) {
             player->EvaluatePackage(false, false);
         }
-        SKSE::log::info("Idle package: {}", picked ? fmt::format("{:08X}, picked in the MCM", picked->GetFormID()) : "the donor's own"s);
+        SKSE::log::info("Idle package: {}", picked ? fmt::format("{:08X}, the generic sandbox", picked->GetFormID()) : "the donor's own"s);
     }
 
     void IdleAIManager::Clear() {
@@ -502,8 +501,8 @@ namespace InTheirShoes {
         CombatDonor::RetargetPackagesToPuppet(donor, puppet);
 
         // The donor's base packages go on the player's base record (ForceGreets retargeted to the puppet, other
-        // player-targeted ones skipped); swapped aliases apply theirs directly; the MCM's package outranks both.
-        // The scene's package actions for the player's aliases come first, with the MCM's package set aside while they run.
+        // player-targeted ones skipped); swapped aliases apply theirs directly; the MCM's sandbox outranks both.
+        // The scene's package actions for the player's aliases come first, with the MCM's sandbox set aside while they run.
         auto& retarget = *PackageRetarget::GetSingleton();
         auto scenePkgs = GetScenePackagesInCurrentPhase(GetPlayingScene(player), player);
         for (auto* pkg : scenePkgs) {

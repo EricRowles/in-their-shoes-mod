@@ -71,10 +71,11 @@ The donor shall remain hidden from the player. If scripting would make the donor
 - The user shall be able to configure these options:
   - Idle pathing (toggle)
   - Idle time before pathing (seconds of game time, not counting menus or time with the game in the background)
-  - Idle package: Default (the donor's own packages) or a sandbox package that outranks them, so a donor whose quests made them a follower can still sandbox
+  - Generic sandbox while idle (toggle, off by default): a sandbox package that outranks the donor's own packages, so a donor whose quests made them a follower can still sandbox
   - Autonomous combat AI (toggle)
   - NPC voice (toggle)
   - NPC voice - interval between idle lines (game time)
   - Puppet follows player (toggle)
+  - Copy the donor's animation (sitting, sleeping, sweeping...) on impersonate (toggle, off by default)
   - Redirect other mods' script calls on the donor to the player (toggle)
   - Return to body (action)

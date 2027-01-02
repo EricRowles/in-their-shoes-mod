@@ -30,7 +30,7 @@ namespace InTheirShoes::Serialization {
     inline constexpr std::uint32_t kTintLayersVersion = 1;
     // The MCM's settings (Settings)
     inline constexpr std::uint32_t kSettingsRecord = 'SETT';
-    inline constexpr std::uint32_t kSettingsVersion = 2;
+    inline constexpr std::uint32_t kSettingsVersion = 3;
     // SessionStash records are declared with their stashes
 
     void Register();
