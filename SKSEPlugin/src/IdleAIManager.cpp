@@ -58,6 +58,27 @@ namespace InTheirShoes {
             return ui && std::ranges::any_of(kMenus, [ui](std::string_view a_menu) { return ui->IsMenuOpen(a_menu); });
         }
 
+        // While AI-driven, the player's update skips refreshing the activation prompt (AE 40447), so the last one
+        // would stay (#61). The flag brings it back when control returns, even if the target hasn't changed.
+        void ClearActivationPrompt(RE::PlayerCharacter* a_player) {
+            auto* queue = RE::UIMessageQueue::GetSingleton();
+            auto* strings = RE::InterfaceStrings::GetSingleton();
+            auto* data = queue && strings ? static_cast<RE::HUDData*>(queue->CreateUIMessageData(strings->hudData)) : nullptr;
+            if (data) {
+                data->type = RE::HUD_MESSAGE_TYPE::kSetCrosshairTarget;
+                data->text = "";
+                data->crosshairRef = {};
+                data->show = false;
+                queue->AddMessage(RE::HUDMenu::MENU_NAME, RE::UI_MESSAGE_TYPE::kUpdate, data);
+            }
+            // Other mods' prompts (moreHUD, QuickLoot) follow SKSE's event
+            if (auto* source = SKSE::GetCrosshairRefEventSource()) {
+                const SKSE::CrosshairRefEvent noTarget{};
+                source->SendEvent(&noTarget);
+            }
+            a_player->GetPlayerRuntimeData().playerFlags.shouldUpdateCrosshair = true;
+        }
+
         // Input is matched by user event, so rebinding and controllers work, and only in the gameplay context,
         // where a menu hasn't taken it
         bool InGameplayContext() {
@@ -302,6 +323,7 @@ namespace InTheirShoes {
         // engine's flag (#45). The Papyrus function calls this same engine function and nothing else.
         a_player->SetAIDriven(true);
         _owned = true;
+        ClearActivationPrompt(a_player);
         _aiStartTime = GameClock::Now();
         // Before the package starts, so its first path already has the player's walk/run setting (#49)
         PlayerMoveSpeed::Apply(a_player);
