@@ -148,7 +148,7 @@ namespace InTheirShoes::Papyrus {
         // the same marker or seat, so a seated eater keeps eating: starting the package after the engine seated the
         // player made it stand up. Otherwise the player takes the donor's furniture, or else runs its package.
         std::int32_t TakeOverDonorActivity(RE::StaticFunctionTag*) {
-            // Off by default: getting into some furniture (a bed, a shelf to sit on) takes several seconds
+            // Off, and not in the MCM: getting into some furniture (a bed, a shelf to sit on) takes several seconds (#48)
             if (!Settings::GetSingleton()->IsCopyActivityEnabled()) return 0;
             auto& idleAI = *IdleAIManager::GetSingleton();
             if (const auto resume = DonorActivity::Arm(); resume != DonorActivity::Resume::kNone) {

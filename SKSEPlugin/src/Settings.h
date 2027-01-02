@@ -24,7 +24,7 @@ namespace InTheirShoes {
             kNativeRedirectEnabled,
             kPuppetFollows,
             kCombatAIEnabled,
-            kCopyActivity,          // The player takes over what the donor was doing on impersonate
+            kCopyActivity,          // The player takes over what the donor was doing on impersonate. Not in the MCM (#48)
             kTotal
         };
         static constexpr auto kCount = static_cast<std::size_t>(Id::kTotal);

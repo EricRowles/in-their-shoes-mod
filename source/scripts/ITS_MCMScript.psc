@@ -9,7 +9,6 @@ Int _oid_idleAI
 Int _oid_idleTimeout
 Int _oid_genericSandbox
 Int _oid_combatAI
-Int _oid_copyActivity
 Int _oid_idleChatterTime
 Int _oid_npcVoice
 Int _oid_nativeRedirect
@@ -79,14 +78,14 @@ Event OnPageReset(String page)
 	AddHeaderOption("Idle Movement")
 	_oid_idleAI = AddToggleOption("Enabled", IsOn("IdleAIEnabled"))
 	_oid_idleTimeout = AddSliderOption("Idle Delay", ITS_NG.GetSetting("IdleAITimeout"), "{1} s", FlagsFor("IdleAIEnabled"))
-	_oid_genericSandbox = AddToggleOption("Generic Sandbox While Idle", IsOn("GenericSandboxEnabled"), FlagsFor("IdleAIEnabled"))
-	_oid_combatAI = AddToggleOption("Fight in Combat", IsOn("CombatAIEnabled"), FlagsFor("IdleAIEnabled"))
+	_oid_genericSandbox = AddToggleOption("Generic Sandbox", IsOn("GenericSandboxEnabled"), FlagsFor("IdleAIEnabled"))
+	_oid_combatAI = AddToggleOption("Combat AI", IsOn("CombatAIEnabled"), FlagsFor("IdleAIEnabled"))
 
 	SetCursorPosition(16)
 	AddHeaderOption("Advanced")
 	_oid_nativeRedirect = AddToggleOption("Redirect Script Calls", IsOn("NativeRedirectEnabled"))
 
-	; Right column: NPC Voice, Dragonborn, then Impersonation
+	; Right column: NPC Voice, then Dragonborn
 	SetCursorPosition(5)
 	SetCursorFillMode(TOP_TO_BOTTOM)
 	AddHeaderOption("NPC Voice")
@@ -96,10 +95,6 @@ Event OnPageReset(String page)
 	SetCursorPosition(13)
 	AddHeaderOption("Dragonborn")
 	_oid_puppetFollows = AddToggleOption("Dragonborn Follows You", IsOn("PuppetFollowsPlayer"))
-
-	SetCursorPosition(19)
-	AddHeaderOption("Impersonation")
-	_oid_copyActivity = AddToggleOption("Copy Animation", IsOn("CopyActivityEnabled"))
 EndEvent
 
 Event OnOptionSelect(Int option)
@@ -112,8 +107,6 @@ Event OnOptionSelect(Int option)
 		Toggle(option, "GenericSandboxEnabled")
 	ElseIf option == _oid_combatAI
 		Toggle(option, "CombatAIEnabled")
-	ElseIf option == _oid_copyActivity
-		Toggle(option, "CopyActivityEnabled")
 	ElseIf option == _oid_npcVoice
 		Toggle(option, "NPCVoiceEnabled", True)
 		SetOptionFlags(_oid_idleChatterTime, FlagsFor("NPCVoiceEnabled"))
@@ -185,19 +178,17 @@ EndEvent
 
 Event OnOptionHighlight(Int option)
 	If option == _oid_idleAI
-		SetInfoText("Your character moves on its own after a few seconds of inactivity.")
+		SetInfoText("While idle, apply packages to impersonate NPC movement.")
 	ElseIf option == _oid_idleTimeout
-		SetInfoText("Seconds of player inactivity before idle movement begins.")
+		SetInfoText("Idle time before engaging packages.")
 	ElseIf option == _oid_genericSandbox
-		SetInfoText("While idle, you wander around and use nearby objects instead of following the NPC's own routine, even while the NPC is a follower.")
+		SetInfoText("While idle, sandbox in the current location instead of using the NPC packages.")
 	ElseIf option == _oid_combatAI
-		SetInfoText("While your character moves on its own, it fights back the way the NPC would. When off, it stops moving on its own in combat.")
-	ElseIf option == _oid_copyActivity
-		SetInfoText("When you impersonate an NPC, you carry on with what it was doing, such as sitting, sleeping or sweeping. The screen can stay black for several seconds while you get into place.")
+		SetInfoText("Add combat to the idle AI. May be unstable if the NPC has complex combat behavior.")
 	ElseIf option == _oid_npcVoice
-		SetInfoText("Enables donor NPC voice comments and voice identity on the player while impersonating.")
+		SetInfoText("Adds the NPC voice to the player while impersonating.")
 	ElseIf option == _oid_idleChatterTime
-		SetInfoText("Seconds between ambient idle dialogue chatter lines while impersonating an NPC (up to 10 minutes).")
+		SetInfoText("Seconds between idle dialogue lines while impersonating.")
 	ElseIf option == _oid_nativeRedirect
 		SetInfoText("Papyrus scripts target the player instead of the NPC. SKSE scripts are unaffected.\nDisabling may affect dialogue playback")
 	ElseIf option == _oid_puppetFollows
