@@ -1,7 +1,8 @@
 """
 Package Mod Script for In Their Shoes
-Creates a standalone zip archive ready for installation via Mod Organizer 2,
-Vortex, or manual extraction into the Skyrim Special Edition Data folder.
+Creates zip archives ready for installation via Mod Organizer 2, Vortex, or manual
+extraction into the Skyrim Special Edition Data folder: one for the mod, and one for
+each add-on DLL.
 """
 
 import os
@@ -11,8 +12,7 @@ import zipfile
 import argparse
 import subprocess
 
-# The add-on DLLs (build_and_deploy.DLL_NAMES) are left out of the release
-PLUGIN_DLL = "InTheirShoes.dll"
+from build_and_deploy import ADDON_DLLS, PLUGIN_DLL
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 CMAKE_LISTS = os.path.join(REPO_ROOT, "SKSEPlugin", "CMakeLists.txt")
@@ -27,7 +27,7 @@ def get_version():
     return match.group(1)
 
 def get_manifest():
-    """Returns the list of relative file paths to include in the package."""
+    """Returns the list of relative file paths to include in the mod's package (without the add-ons)."""
     manifest = [
         "InTheirShoes.esp",
         os.path.join("SKSE", "Plugins", PLUGIN_DLL),
@@ -61,12 +61,7 @@ def build_if_needed():
             print(f"Error: Build failed with exit code {res.returncode}")
             sys.exit(res.returncode)
 
-def create_package(output_zip: str, skip_build: bool = False):
-    if not skip_build:
-        build_if_needed()
-
-    manifest = get_manifest()
-    
+def create_package(output_zip: str, manifest: list):
     # Verify required files exist
     missing = []
     for rel_path in manifest:
@@ -101,7 +96,7 @@ def main():
     parser.add_argument(
         "-o", "--output",
         default=os.path.join(REPO_ROOT, "dist", f"InTheirShoes-v{get_version()}.zip"),
-        help="Path to output zip file (defaults to dist/InTheirShoes-v<version>.zip)"
+        help="Path to the mod's zip file (defaults to dist/InTheirShoes-v<version>.zip). The add-on zips go in the same folder"
     )
     parser.add_argument(
         "--no-build",
@@ -109,7 +104,13 @@ def main():
         help="Skip rebuilding DLL and recompiling Papyrus scripts"
     )
     args = parser.parse_args()
-    create_package(args.output, skip_build=args.no_build)
+    if not args.no_build:
+        build_if_needed()
+
+    create_package(args.output, get_manifest())
+    for dll in ADDON_DLLS:
+        addon_zip = f"{os.path.splitext(dll)[0]}-v{get_version()}.zip"
+        create_package(os.path.join(os.path.dirname(args.output), addon_zip), [os.path.join("SKSE", "Plugins", dll)])
 
 if __name__ == "__main__":
     main()

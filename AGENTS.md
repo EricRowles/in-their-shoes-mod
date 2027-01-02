@@ -33,7 +33,7 @@ Machine-specific paths (Visual Studio, Skyrim, Papyrus imports, deploy folders) 
 ```powershell
 python tools/build_and_deploy.py   # build the plugin, compile Papyrus, deploy to DEPLOY_TARGETS
 python tools/build_and_deploy.py --cpp-only   # only build the plugin (e.g. to check each commit compiles)
-python tools/package_mod.py        # build and package a release zip
+python tools/package_mod.py        # build and package the release zips (the mod, and one per add-on)
 ```
 Run the build through `build_and_deploy.py`; it sets up the MSVC environment that a bare `cmake --build` needs.
 
