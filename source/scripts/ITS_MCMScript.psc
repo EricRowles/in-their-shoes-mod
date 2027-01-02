@@ -11,7 +11,6 @@ Int _oid_genericSandbox
 Int _oid_combatAI
 Int _oid_idleChatterTime
 Int _oid_npcVoice
-Int _oid_nativeRedirect
 Int _oid_puppetFollows
 Int _oid_revert
 Bool _pendingRevert = False
@@ -72,7 +71,7 @@ Event OnPageReset(String page)
 	; Gaps between sections use SetCursorPosition, not AddEmptyOption: SkyUI versions disagree on whether
 	; AddEmptyOption returns an Int, and a mismatch logs a Papyrus error every time the page opens.
 
-	; Left column: Idle Movement, then Advanced
+	; Left column: Idle Movement
 	SetCursorPosition(4)
 	SetCursorFillMode(TOP_TO_BOTTOM)
 	AddHeaderOption("Idle Movement")
@@ -80,10 +79,6 @@ Event OnPageReset(String page)
 	_oid_idleTimeout = AddSliderOption("Idle Delay", ITS_NG.GetSetting("IdleAITimeout"), "{1} s", FlagsFor("IdleAIEnabled"))
 	_oid_genericSandbox = AddToggleOption("Generic Sandbox", IsOn("GenericSandboxEnabled"), FlagsFor("IdleAIEnabled"))
 	_oid_combatAI = AddToggleOption("Combat AI", IsOn("CombatAIEnabled"), FlagsFor("IdleAIEnabled"))
-
-	SetCursorPosition(16)
-	AddHeaderOption("Advanced")
-	_oid_nativeRedirect = AddToggleOption("Redirect Script Calls", IsOn("NativeRedirectEnabled"))
 
 	; Right column: NPC Voice, then Dragonborn
 	SetCursorPosition(5)
@@ -110,8 +105,6 @@ Event OnOptionSelect(Int option)
 	ElseIf option == _oid_npcVoice
 		Toggle(option, "NPCVoiceEnabled", True)
 		SetOptionFlags(_oid_idleChatterTime, FlagsFor("NPCVoiceEnabled"))
-	ElseIf option == _oid_nativeRedirect
-		Toggle(option, "NativeRedirectEnabled")
 	ElseIf option == _oid_puppetFollows
 		Toggle(option, "PuppetFollowsPlayer")
 	ElseIf option == _oid_revert
@@ -189,8 +182,6 @@ Event OnOptionHighlight(Int option)
 		SetInfoText("Adds the NPC voice to the player while impersonating.")
 	ElseIf option == _oid_idleChatterTime
 		SetInfoText("Seconds between idle dialogue lines while impersonating.")
-	ElseIf option == _oid_nativeRedirect
-		SetInfoText("Papyrus scripts target the player instead of the NPC. SKSE scripts are unaffected.\nDisabling may affect dialogue playback")
 	ElseIf option == _oid_puppetFollows
 		SetInfoText("Controls whether the Dragonborn follows you as a teammate.")
 	ElseIf option == _oid_revert

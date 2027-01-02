@@ -14,7 +14,7 @@ String Function Impersonate(Actor a_donor, Actor a_puppet) Global Native
 String Function Revert() Global Native
 
 ; Settings, by name: IdleAIEnabled, IdleAITimeout, GenericSandboxEnabled, NPCVoiceEnabled, IdleChatterTime,
-; NativeRedirectEnabled, PuppetFollowsPlayer, CombatAIEnabled, CopyActivityEnabled (Settings.h in the plugin).
+; PuppetFollowsPlayer, CombatAIEnabled, CopyActivityEnabled (Settings.h in the plugin).
 ; Toggles are 0 or 1. The plugin owns them and saves them in its co-save; values are clamped to the setting's range.
 Float Function GetSetting(String a_name) Global Native
 Function SetSetting(String a_name, Float a_value) Global Native

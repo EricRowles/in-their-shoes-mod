@@ -11,8 +11,8 @@
 namespace InTheirShoes {
 
     // The MCM's settings. The plugin owns them: they're saved in the co-save, so they're right as soon as a save
-    // loads, and ITS_MCMScript reads and sets them by name through ITS_NG. Readable from any thread (the voice and
-    // native redirect hooks read them).
+    // loads, and ITS_MCMScript reads and sets them by name through ITS_NG. Readable from any thread (the voice
+    // hooks read them).
     class Settings : public REX::Singleton<Settings> {
     public:
         enum class Id : std::uint32_t {
@@ -21,7 +21,6 @@ namespace InTheirShoes {
             kGenericSandbox,        // Idle AI runs Forms::genericSandbox instead of the donor's packages
             kNPCVoiceEnabled,
             kIdleChatterInterval,   // Seconds of game time
-            kNativeRedirectEnabled,
             kPuppetFollows,
             kCombatAIEnabled,
             kCopyActivity,          // The player takes over what the donor was doing on impersonate. Not in the MCM (#48)
@@ -43,7 +42,6 @@ namespace InTheirShoes {
             { "GenericSandboxEnabled", 0.0f, 0.0f, 1.0f, true },
             { "NPCVoiceEnabled", 1.0f, 0.0f, 1.0f, true },
             { "IdleChatterTime", 60.0f, 10.0f, 600.0f, false },
-            { "NativeRedirectEnabled", 1.0f, 0.0f, 1.0f, true },
             { "PuppetFollowsPlayer", 1.0f, 0.0f, 1.0f, true },
             { "CombatAIEnabled", 1.0f, 0.0f, 1.0f, true },
             { "CopyActivityEnabled", 0.0f, 0.0f, 1.0f, true },
@@ -72,7 +70,6 @@ namespace InTheirShoes {
         bool IsGenericSandboxEnabled() const { return Get(Id::kGenericSandbox) != 0.0f; }
         bool IsNPCVoiceEnabled() const { return Get(Id::kNPCVoiceEnabled) != 0.0f; }
         float GetIdleChatterInterval() const { return Get(Id::kIdleChatterInterval); }
-        bool IsNativeRedirectEnabled() const { return Get(Id::kNativeRedirectEnabled) != 0.0f; }
         bool DoesPuppetFollowPlayer() const { return Get(Id::kPuppetFollows) != 0.0f; }
         bool IsCombatAIEnabled() const { return Get(Id::kCombatAIEnabled) != 0.0f; }
         bool IsCopyActivityEnabled() const { return Get(Id::kCopyActivity) != 0.0f; }
